@@ -3,23 +3,42 @@
 Web app responsive (telefono, tablet, PC) per gestire le attività di un circolo di pickleball:
 prenotazione dei campi, tornei, classifiche, corsi e lezioni. Interfaccia in italiano.
 
-> **Stato: bozza.** Per ora dati e account sono salvati nel browser del dispositivo (localStorage).
-> Il passo successivo è collegarla a un progetto **Firebase dedicato** (database Firestore, login con
-> Firebase Authentication e pubblicazione su Firebase Hosting).
+Dati online su **Firebase** (progetto `pickleball-quattromori`): database Firestore condiviso in tempo reale,
+accesso con Firebase Authentication (email + password, con **conferma dell'email**), pubblicazione su Firebase Hosting.
 
-## Come si prova
+App online: https://pickleball-quattromori.web.app
 
-Apri `index.html` con un piccolo server locale (ad esempio `python -m http.server` nella cartella)
-e tocca **Carica dati di esempio** nella home. Account di prova:
+## Pubblicazione
 
-- amministratore: `admin@demo.it` / `admin123`
-- giocatore: `giocatore@demo.it` / `demo123`
+Dalla cartella `pickleball-manager`, con Firebase CLI e l'account del progetto:
 
-Senza dati di esempio, il primo account registrato diventa amministratore.
+```
+firebase deploy --only hosting,firestore:rules
+```
+
+## Amministratori
+
+- **Principali**: UID indicati in `firestore.rules` e in `js/firebase-config.js` (devono coincidere).
+- **Altri**: dall'app, Amministrazione → Utenti → ruolo "Admin" (raccolta `admins`).
+- Il codice utente (UID) si legge nella pagina del profilo.
+
+## Sicurezza (firestore.rules)
+
+- Tutti vedono circolo, tornei, classifiche, corsi e occupazione dei campi.
+- Email e telefono li vedono solo l'interessato e gli amministratori.
+- Gli utenti con email confermata possono prenotare/annullare i propri slot (uno per campo e orario),
+  iscriversi ai tornei con iscrizioni aperte e ai corsi; ognuno modifica solo il proprio profilo.
+- Tutto il resto solo gli amministratori.
+
+## Prove in locale
+
+Con gli emulatori Firebase (`firebase emulators:start --only auth,firestore --project demo-pickleball`)
+e la pagina aperta su `http://localhost:…/?emulatore`. In Amministrazione → Dati si possono caricare
+dati di esempio (non toccano gli account registrati).
 
 ## Funzioni
 
-- **Utenti**: registrazione e accesso con nome, cognome, email, telefono e sesso (serve per i tornei
+- **Utenti**: registrazione (con conferma dell'email), accesso e recupero password; nome, cognome, email, telefono e sesso (serve per i tornei
   maschili, femminili e misti); ruoli utente / amministratore.
 - **Prenotazione campi**: griglia giorno per giorno (campi × orari), slot di durata configurabile,
   limite di prenotazioni al giorno e giorni di anticipo; l'admin può prenotare per altri o bloccare slot.
@@ -49,7 +68,10 @@ Senza dati di esempio, il primo account registrato diventa amministratore.
 index.html        pagina principale
 css/style.css     grafica e temi
 js/logic.js       regole dei tornei (formule, gironi, tabelloni, americana, piazzamenti, ranking)
-js/store.js       dati e accesso (bozza locale, da collegare a Firebase)
+js/store.js       stato dell'app
+js/cloud.js       collegamento a Firebase (dati in tempo reale, accesso)
+js/firebase-config.js  configurazione del progetto e amministratori principali
+firestore.rules   regole di sicurezza del database
 js/demo.js        dati di esempio
 js/app.js         interfaccia
 ```

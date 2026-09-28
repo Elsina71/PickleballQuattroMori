@@ -1,0 +1,238 @@
+// Collegamento a Firebase: database condiviso in tempo reale e accesso degli utenti.
+//
+// Raccolte:
+//   data/settings        impostazioni del circolo, campi, tipologie di torneo (pubblico, scrive l'admin)
+//   players/{id}         nome, cognome, sesso (pubblico; ognuno modifica il proprio)
+//   users/{uid}          email, telefono, stile grafico (privato: l'interessato e gli admin)
+//   admins/{uid}         amministratori
+//   bookings/{data_campo_ora}  prenotazioni e blocchi dei campi
+//   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
+//   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
+  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, query, where
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {
+  getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  signOut, sendPasswordResetEmail, sendEmailVerification
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { firebaseConfig, mainAdminUids } from './firebase-config.js';
+
+// Emulatore locale (solo per le prove sul computer: aprire la pagina con ?emulatore).
+const useEmulator = ['localhost', '127.0.0.1'].includes(location.hostname) && /[?&]emulatore\b/.test(location.search);
+
+const app = initializeApp(useEmulator ? Object.assign({}, firebaseConfig, { projectId: 'demo-pickleball' }) : firebaseConfig);
+let db;
+try {
+  // Cache locale: l'app funziona anche con connessione debole e invia le modifiche appena torna la rete.
+  db = initializeFirestore(app, useEmulator ? {} : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+} catch (e) {
+  db = initializeFirestore(app, {});
+}
+const auth = getAuth(app);
+auth.languageCode = 'it';
+if (useEmulator) {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
+
+let user = null, isAdmin = false;
+const isMain = id => mainAdminUids.includes(id);
+
+// ---------- dati ricevuti dal database ----------
+
+const raw = { settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
+const loaded = new Set();
+const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
+
+const refresh = () => window.App && window.App.refresh();
+
+function onError(err) {
+  console.error(err);
+  if (window.App) window.App.error(err);
+}
+
+// Ricostruisce lo stato dell'app a partire dai documenti ricevuti.
+function rebuild() {
+  const st = Store.state;
+  const set = raw.settings || {};
+  st.settings = Object.assign(Store.defaultSettings(), set.settings || {});
+  st.courts = set.courts || [];
+  st.categories = set.categories || [];
+  st.users = Object.entries(raw.players).map(([id, p]) => {
+    const priv = raw.users[id] || {};
+    return {
+      id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '',
+      email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '',
+      role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin' : 'user'
+    };
+  });
+  st.bookings = Object.entries(raw.bookings).map(([id, b]) => ({ id, courtId: b.courtId, date: b.date, start: b.start, userId: b.userId || null, blocked: b.blocked || '' }));
+  const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
+  st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
+  const entries = Object.entries(raw.entries).map(([id, e]) => ({ id, tid: e.tid, p1: e.p1, p2: e.p2 || null })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  st.tournaments = Object.entries(raw.tournaments).map(([id, t]) => Logic.normalize(Object.assign(JSON.parse(t.json), {
+    id, entries: entries.filter(e => e.tid === id).map(({ id: eid, p1, p2 }) => ({ id: eid, p1, p2 }))
+  })));
+  last = shapes(st);
+}
+
+function listen(name, ref, apply) {
+  return onSnapshot(ref, snap => {
+    apply(snap);
+    loaded.add(name);
+    rebuild();
+    if (NEEDED.every(n => loaded.has(n))) Store.setReady();
+    refresh();
+  }, onError);
+}
+
+const byId = snap => Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+const todayKey = () => new Date().toLocaleDateString('sv');
+
+listen('settings', doc(db, 'data', 'settings'), s => { raw.settings = s.exists() ? JSON.parse(s.data().json) : null; });
+listen('players', collection(db, 'players'), s => { raw.players = byId(s); });
+listen('courses', collection(db, 'courses'), s => { raw.courses = byId(s); });
+listen('enrollments', collection(db, 'enrollments'), s => { raw.enrollments = byId(s); });
+listen('tournaments', collection(db, 'tournaments'), s => { raw.tournaments = byId(s); });
+listen('entries', collection(db, 'entries'), s => { raw.entries = byId(s); });
+// Prenotazioni: solo da ieri in avanti (quelle passate non servono e non si scaricano).
+const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('sv'); })();
+listen('bookings', query(collection(db, 'bookings'), where('date', '>=', yesterday)), s => { raw.bookings = byId(s); });
+
+// Dati privati: l'admin riceve tutti gli utenti e gli amministratori, gli altri solo il proprio profilo.
+let privUnsubs = [];
+onAuthStateChanged(auth, async u => {
+  privUnsubs.forEach(f => f());
+  privUnsubs = [];
+  user = u;
+  isAdmin = false;
+  raw.users = {};
+  raw.admins = new Set();
+  if (u) {
+    isAdmin = isMain(u.uid);
+    if (!isAdmin) {
+      try { isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists(); } catch (e) { isAdmin = false; }
+    }
+    if (isAdmin) {
+      privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); }));
+      privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
+    } else {
+      privUnsubs.push(listen('users', doc(db, 'users', u.uid), s => { raw.users = s.exists() ? { [u.uid]: s.data() } : {}; }));
+    }
+  }
+  rebuild();
+  refresh();
+});
+
+// ---------- invio delle modifiche ----------
+// Per ogni raccolta si confronta lo stato dell'app con l'ultimo contenuto noto e si scrivono solo i documenti cambiati.
+
+let last = null;
+
+function shapes(st) {
+  const d = { data: {}, players: {}, users: {}, admins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
+  d.data.settings = { json: JSON.stringify({ settings: st.settings, courts: st.courts, categories: st.categories }) };
+  st.users.forEach(u => {
+    d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
+    if (u.email || u.tel || u.tema) d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };
+    if (u.role === 'admin' && !isMain(u.id)) d.admins[u.id] = { nome: `${u.nome} ${u.cognome}` };
+  });
+  st.bookings.forEach(b => {
+    d.bookings[Store.bookingId(b.date, b.courtId, b.start)] = { courtId: b.courtId, date: b.date, start: b.start, userId: b.userId || null, blocked: b.blocked || '' };
+  });
+  st.courses.forEach(c => {
+    const { id, iscritti, ...rest } = c;
+    d.courses[id] = { json: JSON.stringify(rest) };
+    iscritti.forEach(uid => { d.enrollments[`${id}_${uid}`] = { courseId: id, userId: uid }; });
+  });
+  st.tournaments.forEach(t => {
+    const { entries, ...rest } = t;
+    d.tournaments[t.id] = { json: JSON.stringify(rest), open: !!t.iscrizioniAperte && !t.seeds };
+    entries.forEach(e => { d.entries[e.id] = { tid: t.id, p1: e.p1, p2: e.p2 || null }; });
+  });
+  return d;
+}
+
+const ref = (col, id) => (col === 'data' ? doc(db, 'data', id) : doc(db, col, id));
+
+function push(st) {
+  if (!user || !last) return;
+  const next = shapes(st);
+  const writes = [];
+  Object.keys(next).forEach(col => {
+    const before = last[col] || {}, after = next[col];
+    Object.keys(after).forEach(id => {
+      if (JSON.stringify(after[id]) === JSON.stringify(before[id])) return;
+      const data = Object.assign({}, after[id]);
+      if (col === 'enrollments' || col === 'entries') data.at = Date.now();
+      writes.push(setDoc(ref(col, id), data));
+    });
+    Object.keys(before).forEach(id => { if (!(id in after)) writes.push(deleteDoc(ref(col, id))); });
+  });
+  last = next;
+  Promise.all(writes).catch(onError);
+}
+
+// ---------- accesso ----------
+
+const AUTH_ERRORS = {
+  'auth/invalid-credential': 'Email o password non corretti.',
+  'auth/wrong-password': 'Email o password non corretti.',
+  'auth/user-not-found': 'Email o password non corretti.',
+  'auth/invalid-email': 'Email non valida.',
+  'auth/email-already-in-use': 'Esiste già un account con questa email.',
+  'auth/weak-password': 'La password deve avere almeno 6 caratteri.',
+  'auth/too-many-requests': 'Troppi tentativi: riprova tra qualche minuto.',
+  'auth/network-request-failed': 'Connessione assente: riprova.'
+};
+const authError = e => new Error(AUTH_ERRORS[e.code] || 'Operazione non riuscita: ' + (e.code || e.message));
+
+async function login(email, password) {
+  try { await signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw authError(e); }
+}
+
+async function register(v) {
+  if (!['M', 'F'].includes(v.sesso)) throw new Error('Indica il sesso.');
+  let cred;
+  try { cred = await createUserWithEmailAndPassword(auth, v.email.trim(), v.password); } catch (e) { throw authError(e); }
+  const id = cred.user.uid;
+  await setDoc(doc(db, 'players', id), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso });
+  await setDoc(doc(db, 'users', id), { email: cred.user.email, tel: (v.tel || '').trim(), tema: v.tema || '' });
+  try { await sendEmailVerification(cred.user); } catch (e) { console.error(e); }
+}
+
+// Email di conferma dell'indirizzo: finché non è confermato l'utente non può prenotare né iscriversi.
+async function resendVerification() {
+  if (!user) return;
+  try { await sendEmailVerification(user); } catch (e) { throw authError(e); }
+}
+
+// Dopo aver aperto il link di conferma: si aggiorna lo stato e il permesso nel database.
+async function checkVerified() {
+  if (!user) return false;
+  await user.reload();
+  if (user.emailVerified) await user.getIdToken(true);
+  refresh();
+  return user.emailVerified;
+}
+
+async function resetPassword(email) {
+  try { await sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw authError(e); }
+}
+
+window.Cloud = {
+  get user() { return user; },
+  get isAdmin() { return isAdmin; },
+  get verified() { return !!user && user.emailVerified; },
+  resendVerification,
+  checkVerified,
+  isMain,
+  push,
+  login,
+  register,
+  logout: () => signOut(auth),
+  resetPassword
+};
+refresh();

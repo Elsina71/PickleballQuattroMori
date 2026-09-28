@@ -54,6 +54,24 @@ const App = (() => {
 
   function save() { Store.save(); render(); }
 
+  // Aggiornamenti dal database: si rimanda il ridisegno se l'utente sta scrivendo o ha un dialogo aperto.
+  let pendingRender = false;
+  function busy() {
+    const a = document.activeElement;
+    return $dialog.open || (a && a !== document.body && a.matches('input, select, textarea') && $app.contains(a));
+  }
+  function refresh() {
+    if (busy()) { pendingRender = true; return; }
+    pendingRender = false;
+    render();
+  }
+
+  function cloudError(err) {
+    const code = (err && err.code) || '';
+    toast(code === 'permission-denied' ? 'Operazione non consentita (forse lo slot è già stato prenotato o le iscrizioni sono chiuse).'
+      : 'Errore di collegamento al database' + (code ? ` (${code})` : '') + '.', 'err');
+  }
+
   // ---------- temi ----------
 
   function applyTheme(th) {
@@ -173,8 +191,6 @@ const App = (() => {
         </div>
         <div class="hero-ball" aria-hidden="true"></div>
       </section>
-      ${!s.users.length ? `<div class="notice">${icon('flask')} <span>App ancora vuota: carica i dati di esempio per provarla, oppure registrati (il primo account diventa amministratore).</span>
-        <button class="btn primary small" data-action="demo">Carica dati di esempio</button></div>` : ''}
       ${s.settings.avviso ? `<div class="notice">${icon('speakerphone')} <span>${esc(s.settings.avviso)}</span></div>` : ''}
       ${u ? `<section>${sectionHead('Le tue prossime prenotazioni', '<a href="#/profilo">Tutte</a>')}
         ${mine.length ? `<div class="list">${mine.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar')}</section>` : ''}
@@ -244,7 +260,7 @@ const App = (() => {
   }
 
   function book(courtId, start, userId) {
-    S().bookings.push({ id: Store.uid('b'), courtId, date: ui.date, start, userId, note: '' });
+    S().bookings.push({ id: Store.bookingId(ui.date, courtId, start), courtId, date: ui.date, start, userId, blocked: '' });
     save();
     toast(`Prenotato ${courtName(courtId)} alle ${start}`, 'ok');
   }
@@ -795,6 +811,7 @@ const App = (() => {
               <label>Sesso<select name="sesso" required><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${u.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
             <div class="actions"><button class="btn primary">Salva</button></div>
           </form>
+          <p class="muted small">Codice utente: <code>${esc(u.id)}</code></p>
           <div class="actions">
             <button class="btn" data-action="theme">${icon('palette')} Stile grafico</button>
             <button class="btn danger" data-action="logout">${icon('logout')} Esci</button>
@@ -816,6 +833,7 @@ const App = (() => {
             <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
             <p class="form-error" hidden></p>
             <button class="btn primary big wide">Accedi</button>
+            <p class="center"><button type="button" class="link" data-action="reset-password">Password dimenticata?</button></p>
           </form>` : `
           <form data-form="register">
             <div class="row"><label>Nome<input name="nome" required autocomplete="given-name"></label><label>Cognome<input name="cognome" required autocomplete="family-name"></label></div>
@@ -829,7 +847,7 @@ const App = (() => {
             <button class="btn primary big wide">Registrati</button>
           </form>`}
         </section>
-        <p class="muted small">${icon('flask')} Versione di prova: gli account sono salvati solo su questo dispositivo. Con i dati di esempio: <code>admin@demo.it</code> / <code>admin123</code> oppure <code>giocatore@demo.it</code> / <code>demo123</code>.</p>
+        <p class="muted small">${icon('shield-lock')} Email e telefono sono visibili solo a te e agli amministratori del circolo.</p>
       </div>`;
   }
 
@@ -878,7 +896,7 @@ const App = (() => {
           <div class="table-wrap"><table class="standings"><thead><tr><th>Nome</th><th>Account</th><th>Ruolo</th><th></th></tr></thead>
             <tbody>${users.map(u => `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}${u.tel ? `<br><span class="muted small">${esc(u.tel)}</span>` : ''}</td>
               <td class="small">${u.email ? esc(u.email) : '<span class="muted">senza account</span>'}</td>
-              <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id ? 'disabled' : ''}><option value="user">Utente</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
+              <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">Utente</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
               <td>${u.id !== me().id ? `<button class="link danger" data-action="user-delete" data-id="${u.id}">elimina</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
           <form data-form="player-add" class="inline-form">
             <input name="nome" placeholder="Nome" required><input name="cognome" placeholder="Cognome" required>
@@ -889,7 +907,7 @@ const App = (() => {
         </section>
         <section class="card">
           <h2>${icon('database')} Dati</h2>
-          <p class="muted small">Bozza: i dati sono salvati in questo browser. Con Firebase saranno condivisi online tra tutti i dispositivi.</p>
+          <p class="muted small">I dati sono online e condivisi con tutti. Esporta un backup ogni tanto. Dati di esempio e azzeramento non toccano gli account registrati.</p>
           <div class="actions wrap">
             <button class="btn" data-action="demo">${icon('flask')} Carica dati di esempio</button>
             <button class="btn" data-action="export">${icon('download')} Esporta backup</button>
@@ -904,12 +922,19 @@ const App = (() => {
 
   const VIEWS = { '': viewHome, prenota: viewBook, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
+  let themeFor = null;
+
   function render() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const page = parts[0] || '';
+    const u0 = me();
+    // Stile salvato nel profilo: si applica quando l'utente accede.
+    if (u0 && u0.tema && u0.id + u0.tema !== themeFor) { themeFor = u0.id + u0.tema; applyTheme(u0.tema); }
     let html;
-    if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
+    if (!Store.ready && page !== 'profilo') html = `<div class="empty">${icon('loader-2')}<p>Caricamento…</p></div>`;
+    else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
     else html = (VIEWS[page] || viewHome)();
+    if (Store.ready || page === 'profilo') html = verifyNotice() + html;
     $app.innerHTML = html;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin(); });
@@ -918,6 +943,21 @@ const App = (() => {
     who.innerHTML = u ? `<span class="avatar">${esc((u.nome[0] || '') + (u.cognome[0] || ''))}</span><span class="lbl">${esc(u.nome)}</span>` : `${icon('login-2')}<span class="lbl">Accedi</span>`;
     document.getElementById('clubName').textContent = S().settings.nome;
     document.title = S().settings.nome;
+  }
+
+  // Prenotazioni e iscrizioni richiedono l'email confermata.
+  function needVerified() {
+    if (isAdmin() || window.Cloud.verified) return false;
+    toast('Prima conferma la tua email: apri il link che ti abbiamo inviato.', 'err');
+    return true;
+  }
+
+  function verifyNotice() {
+    const u = me();
+    if (!u || !window.Cloud || window.Cloud.verified) return '';
+    return `<div class="notice">${icon('mail')} <span>Ti abbiamo inviato un’email a <strong>${esc(window.Cloud.user.email)}</strong>: apri il link per confermare l’indirizzo.
+      Finché non è confermato non puoi prenotare né iscriverti. Non la trovi? Guarda anche nello spam.</span>
+      <button class="btn small primary" data-action="verify-check">Ho confermato</button><button class="btn small" data-action="verify-resend">Invia di nuovo</button></div>`;
   }
 
   function goProfileForLogin(msg) {
@@ -939,13 +979,28 @@ const App = (() => {
       if (u) { u.tema = d.theme; Store.save(); }
       themeDialog();
     },
-    logout: () => { Store.logout(); toast('Sei uscito.'); location.hash = '#/'; render(); },
+    logout: async () => { await Store.logout(); toast('Sei uscito.'); location.hash = '#/'; render(); },
+    'verify-resend': async () => {
+      try { await window.Cloud.resendVerification(); toast('Email inviata di nuovo.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    },
+    'verify-check': async () => {
+      const ok = await window.Cloud.checkVerified();
+      toast(ok ? 'Email confermata, grazie!' : 'Non risulta ancora confermata: apri il link nell’email e riprova.', ok ? 'ok' : 'err');
+      render();
+    },
+    'reset-password': async () => {
+      const f = document.querySelector('form[data-form=login]');
+      const email = f && f.elements.email.value.trim();
+      if (!email) return formError(f, 'Scrivi la tua email qui sopra, poi tocca di nuovo “Password dimenticata?”.');
+      try { await Store.resetPassword(email); toast('Ti abbiamo inviato un’email per reimpostare la password.', 'ok'); } catch (e) { formError(f, e.message); }
+    },
     'auth-tab': d => { ui.authTab = d.tab; render(); },
 
     day: d => { ui.date = addDays(ui.date, Number(d.delta)); render(); },
     book: d => {
       const u = me(), s = S();
       if (!u) return goProfileForLogin('Accedi o registrati per prenotare.');
+      if (needVerified()) return;
       if (isAdmin()) {
         openDialog(`
           <form data-form="admin-book"><input type="hidden" name="court" value="${d.court}"><input type="hidden" name="start" value="${d.start}">
@@ -975,6 +1030,7 @@ const App = (() => {
     'tour-edit': d => tourForm(tourById(d.id)),
     'tour-toggle-reg': d => { const t = tourById(d.id); t.iscrizioniAperte = !t.iscrizioniAperte; save(); },
     'tour-join': d => {
+      if (needVerified()) return;
       const t = tourById(d.id);
       if (isPairs(t)) return entryDialog(t, null);
       const err = genderError(t, [me().id]);
@@ -1094,6 +1150,7 @@ const App = (() => {
     'course-join': d => {
       const u = me();
       if (!u) return goProfileForLogin('Accedi o registrati per iscriverti.');
+      if (needVerified()) return;
       const c = S().courses.find(x => x.id === d.id);
       if (c.iscritti.length >= c.posti) return toast('Posti esauriti.', 'err');
       c.iscritti.push(u.id);
@@ -1128,18 +1185,17 @@ const App = (() => {
     'user-delete': d => {
       const s = S();
       if (s.tournaments.some(t => t.entries.some(e => e.p1 === d.id || e.p2 === d.id))) return toast('Il giocatore è iscritto a dei tornei: non si può eliminare.', 'err');
-      if (!confirm(`Eliminare ${userName(d.id)}? Verranno cancellate anche prenotazioni e iscrizioni ai corsi.`)) return;
+      const acc = s.users.find(u => u.id === d.id);
+      if (!confirm(`Eliminare ${userName(d.id)}? Verranno cancellate anche prenotazioni e iscrizioni ai corsi.${acc && acc.email ? ' L’account di accesso va eliminato dalla console Firebase (Authentication).' : ''}`)) return;
       s.users = s.users.filter(u => u.id !== d.id);
       s.bookings = s.bookings.filter(b => b.userId !== d.id);
       s.courses.forEach(c => { c.iscritti = c.iscritti.filter(id => id !== d.id); });
       save();
     },
-    demo: async () => {
-      if (S().users.length && !confirm('Sostituire tutti i dati con quelli di esempio?')) return;
-      Store.replace(await Demo.build());
-      Store.logout();
-      await Store.login('admin@demo.it', 'admin123');
-      toast('Dati di esempio caricati. Sei entrato come admin@demo.it', 'ok');
+    demo: () => {
+      if (!confirm('Sostituire tutti i dati (tranne gli account registrati) con quelli di esempio? I dati attuali verranno cancellati per tutti.')) return;
+      Store.replace(Demo.build());
+      toast('Dati di esempio caricati.', 'ok');
       location.hash = '#/';
       render();
     },
@@ -1152,9 +1208,9 @@ const App = (() => {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     wipe: () => {
-      if (!confirm('Cancellare TUTTI i dati di questo dispositivo?')) return;
+      if (!confirm('Cancellare TUTTI i dati (campi, tornei, corsi, prenotazioni, giocatori senza account) per tutti gli utenti?')) return;
+      if (prompt('Per confermare scrivi AZZERA') !== 'AZZERA') return;
       Store.replace(Store.empty());
-      Store.logout();
       location.hash = '#/';
       render();
     }
@@ -1199,18 +1255,15 @@ const App = (() => {
   const forms = {
     login: async (v, f) => {
       try {
-        const u = await Store.login(v.email, v.password);
-        if (u.tema) applyTheme(u.tema);
-        toast(`Bentornato ${u.nome}!`, 'ok');
+        await Store.login(v.email, v.password);
+        toast('Accesso effettuato.', 'ok');
         render();
       } catch (e) { formError(f, e.message); }
     },
     register: async (v, f) => {
       try {
-        const u = await Store.register(v);
-        u.tema = document.documentElement.dataset.theme || 'moderno';
-        Store.save();
-        toast(u.role === 'admin' ? 'Account creato: sei il primo utente, quindi amministratore.' : 'Benvenuto! Account creato.', 'ok');
+        await Store.register(Object.assign({}, v, { tema: document.documentElement.dataset.theme || 'moderno' }));
+        toast('Account creato! Controlla la posta per confermare l’email.', 'ok');
         render();
       } catch (e) { formError(f, e.message); }
     },
@@ -1221,7 +1274,7 @@ const App = (() => {
     },
     'admin-book': v => {
       const s = S();
-      if (v.blocked.trim()) s.bookings.push({ id: Store.uid('b'), courtId: v.court, date: ui.date, start: v.start, userId: null, blocked: v.blocked.trim() });
+      if (v.blocked.trim()) s.bookings.push({ id: Store.bookingId(ui.date, v.court, v.start), courtId: v.court, date: ui.date, start: v.start, userId: null, blocked: v.blocked.trim() });
       else { closeDialog(); book(v.court, v.start, v.user); return; }
       closeDialog();
       save();
@@ -1330,7 +1383,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'auth-tab', 'day', 'book', 'booking-cancel', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'book', 'booking-cancel', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {
@@ -1338,7 +1391,7 @@ const App = (() => {
     if (!el) return;
     const a = el.dataset.action;
     if (!actions[a]) return;
-    if (!PUBLIC.has(a) && !isAdmin() && !(a === 'demo' && !S().users.length)) return;
+    if (!PUBLIC.has(a) && !isAdmin()) return;
     if (el.tagName !== 'A') e.preventDefault();
     if (a === 'close-dialog' && el.tagName === 'A') closeDialog();
     else actions[a](el.dataset, el, e);
@@ -1360,11 +1413,12 @@ const App = (() => {
   });
 
   $dialog.addEventListener('click', e => { if (e.target === $dialog) closeDialog(); });
+  $dialog.addEventListener('close', () => { if (pendingRender) refresh(); });
+  $app.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) refresh(); }, 0));
   window.addEventListener('hashchange', () => { closeDialog(); render(); window.scrollTo(0, 0); });
 
-  const u = me();
-  if (u && u.tema) applyTheme(u.tema);
   render();
 
-  return { render, toast };
+  return { render, refresh, toast, error: cloudError };
 })();
+window.App = App;

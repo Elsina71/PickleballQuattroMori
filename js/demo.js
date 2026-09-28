@@ -25,16 +25,11 @@ const Demo = (() => {
     t.results[m.key] = Array.isArray(m.a) ? { sets: randomSets(t.config), closed: true } : { a: m.a, b: m.b, sets: randomSets(t.config), closed: true };
   }
 
-  async function build() {
+  function build() {
     const s = Store.empty();
-    s.settings.nome = 'Pickleball Club Demo';
-    s.settings.avviso = 'Benvenuti nella bozza della nuova app! Dati di prova: accedi con admin@demo.it / admin123 oppure giocatore@demo.it / demo123.';
-    s.users.push({ id: 'uadmin', nome: 'Admin', cognome: 'Circolo', email: 'admin@demo.it', role: 'admin', sesso: 'M', tel: '', pw: await Store.hash('admin@demo.it', 'admin123') });
-    const demoPw = await Store.hash('giocatore@demo.it', 'demo123');
-    NOMI.forEach(([nome, cognome, sesso], i) => s.users.push({
-      id: 'up' + i, nome, cognome, sesso, role: 'user', tel: '333 12345' + String(i).padStart(2, '0'),
-      email: i === 0 ? 'giocatore@demo.it' : '', pw: i === 0 ? demoPw : ''
-    }));
+    s.settings.avviso = 'Dati di esempio: giocatori, tornei e corsi di prova.';
+    // Giocatori di esempio senza account (gli account veri restano quelli registrati).
+    NOMI.forEach(([nome, cognome, sesso], i) => s.users.push({ id: 'up' + i, nome, cognome, sesso, role: 'user', email: '', tel: '' }));
     const P = i => 'up' + i;
 
     s.courts = ['Campo 1', 'Campo 2', 'Campo 3 (coperto)', 'Campo 4 (coperto)'].map((nome, i) => ({ id: 'c' + (i + 1), nome }));

@@ -1,17 +1,12 @@
-// Stato dell'app e accesso utenti.
-// BOZZA: i dati e gli account sono salvati nel browser di questo dispositivo (localStorage).
-// Quando il progetto Firebase dedicato sarà pronto, questo modulo verrà collegato a Firestore
-// e a Firebase Authentication, senza cambiare il resto dell'app.
+// Stato dell'app. I dati arrivano dal database online (cloud.js) e le modifiche vi vengono inviate.
 const Store = (() => {
-  const KEY = 'pbm-data', SESSION = 'pbm-session';
-
   function uid(prefix) {
     return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
   function defaultSettings() {
     return {
-      nome: 'Pickleball Club', apertura: '08:00', chiusura: '23:00', slotMin: 60,
+      nome: 'Pickleball Quattro Mori', apertura: '08:00', chiusura: '23:00', slotMin: 60,
       maxGiorno: 2, giorniAnticipo: 7, avviso: ''
     };
   }
@@ -24,78 +19,53 @@ const Store = (() => {
     return !!s && ['users', 'courts', 'bookings', 'courses', 'categories', 'tournaments'].every(k => Array.isArray(s[k]));
   }
 
-  function normalize(s) {
-    s.settings = Object.assign(defaultSettings(), s.settings || {});
-    s.tournaments.forEach(Logic.normalize);
-    s.courses.forEach(c => { if (!c.iscritti) c.iscritti = []; });
-    return s;
-  }
+  // Identificativo di una prenotazione: uno solo per campo, giorno e orario (evita doppie prenotazioni).
+  const bookingId = (date, courtId, start) => `${date}_${courtId}_${start}`;
 
   let state = empty();
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (isValid(saved)) state = normalize(saved);
-  } catch (e) { /* dati assenti o illeggibili: si parte vuoti */ }
+  let ready = false;
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.error(e); }
+    if (window.Cloud) window.Cloud.push(state);
   }
 
+  // Sostituisce tutti i dati (dati di esempio, backup, azzeramento), mantenendo gli account registrati.
   function replace(s) {
-    state = normalize(s);
+    const accounts = state.users.filter(u => u.email);
+    const ids = new Set(accounts.map(u => u.id));
+    state = Object.assign(empty(), s, {
+      settings: Object.assign(defaultSettings(), s.settings || {}),
+      users: accounts.concat((s.users || []).filter(u => !u.email && !ids.has(u.id)).map(u => Object.assign({}, u, { tel: '', tema: '', role: 'user' }))),
+      bookings: (s.bookings || []).map(b => Object.assign({}, b, { id: bookingId(b.date, b.courtId, b.start) })),
+      tournaments: (s.tournaments || []).map(Logic.normalize),
+      courses: (s.courses || []).map(c => Object.assign({ iscritti: [] }, c))
+    });
     save();
   }
-
-  // ---------- accesso (bozza locale) ----------
-
-  async function hash(email, password) {
-    const data = new TextEncoder().encode('pbm|' + email.toLowerCase() + '|' + password);
-    const buf = await crypto.subtle.digest('SHA-256', data);
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  let sessionId = null;
-  try { sessionId = localStorage.getItem(SESSION); } catch (e) { /* nessuna sessione */ }
 
   function current() {
-    return state.users.find(u => u.id === sessionId && u.email) || null;
+    const c = window.Cloud;
+    if (!c || !c.user) return null;
+    const u = state.users.find(x => x.id === c.user.uid);
+    if (u) { u.role = c.isAdmin ? 'admin' : 'user'; return u; }
+    // Profilo non ancora arrivato dal database.
+    return { id: c.user.uid, nome: '', cognome: '', sesso: '', email: c.user.email, tel: '', tema: '', role: c.isAdmin ? 'admin' : 'user', pending: true };
   }
 
-  function setSession(id) {
-    sessionId = id;
-    try { if (id) localStorage.setItem(SESSION, id); else localStorage.removeItem(SESSION); } catch (e) { /* ignora */ }
-  }
-
-  async function login(email, password) {
-    const e = email.trim().toLowerCase();
-    const u = state.users.find(x => x.email === e);
-    if (!u || u.pw !== await hash(e, password)) throw new Error('Email o password non corretti.');
-    setSession(u.id);
-    return u;
-  }
-
-  async function register(data) {
-    const e = data.email.trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Email non valida.');
-    if ((data.password || '').length < 6) throw new Error('La password deve avere almeno 6 caratteri.');
-    if (state.users.some(x => x.email === e)) throw new Error('Esiste già un account con questa email.');
-    if (!['M', 'F'].includes(data.sesso)) throw new Error('Indica il sesso.');
-    // Il primo account registrato diventa amministratore.
-    const role = state.users.some(x => x.role === 'admin') ? 'user' : 'admin';
-    const u = {
-      id: uid('u'), nome: data.nome.trim(), cognome: data.cognome.trim(), email: e, tel: (data.tel || '').trim(),
-      sesso: data.sesso, role, pw: await hash(e, data.password), creato: Date.now()
-    };
-    state.users.push(u);
-    save();
-    setSession(u.id);
-    return u;
-  }
-
-  function logout() { setSession(null); }
+  const cloud = () => {
+    if (!window.Cloud) throw new Error('Connessione al database non disponibile. Controlla la rete e ricarica la pagina.');
+    return window.Cloud;
+  };
 
   return {
     get state() { return state; },
-    uid, empty, isValid, save, replace, hash, current, login, register, logout
+    set state(s) { state = s; },
+    get ready() { return ready; },
+    setReady() { ready = true; },
+    uid, empty, isValid, bookingId, defaultSettings, save, replace, current,
+    login: (email, password) => cloud().login(email, password),
+    register: data => cloud().register(data),
+    logout: () => cloud().logout(),
+    resetPassword: email => cloud().resetPassword(email)
   };
 })();

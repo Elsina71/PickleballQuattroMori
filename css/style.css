@@ -135,6 +135,7 @@ h4 { font-size: .8rem; margin: 1rem 0 .4rem; text-transform: uppercase; letter-s
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .right { text-align: right; }
+.center { text-align: center; }
 code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: .85em; }
 .kicker { text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; font-weight: 700; margin: 0 0 .25rem; color: var(--muted); }
 
@@ -337,6 +338,7 @@ table.booking td { padding: 4px; min-width: 120px; height: 52px; }
 .match.editable { cursor: pointer; }
 .match.editable:hover { border-color: var(--primary); }
 .match .side.right { text-align: right; }
+.center { text-align: center; }
 .match .side.win { font-weight: 800; }
 .match .score { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--muted); text-align: center; white-space: nowrap; }
 .match.played .score { color: var(--text); }
