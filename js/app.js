@@ -374,8 +374,13 @@ const App = (() => {
       out.push(b('tour-draw', 'Sorteggio / avvia', 'arrows-shuffle', 'primary'));
     } else if (!t.closed) {
       const fs = Logic.fantasmaStage(t);
-      if (fs === 'start') out.push(b('fantasma-next', 'Avvia fase finale (sorteggio)', 'arrows-shuffle', 'primary'));
-      if (fs === 'next') out.push(b('fantasma-next', 'Sorteggia turno successivo', 'arrows-shuffle', 'primary'));
+      const nextIds = Logic.fantasmaNextIds(t);
+      if (nextIds && nextIds.length <= 4) {
+        out.push(b('fantasma-next', 'Sorteggia coppie della finale', 'arrows-shuffle', 'primary'));
+        out.push(b('final-pairs', 'Scegli coppie della finale', 'users-group'));
+      } else if (fs === 'start') out.push(b('fantasma-next', 'Avvia fase finale (sorteggio)', 'arrows-shuffle', 'primary'));
+      else if (fs === 'next') out.push(b('fantasma-next', 'Sorteggia turno successivo', 'arrows-shuffle', 'primary'));
+      if (fs === 'final') out.push(b('final-pairs', 'Modifica coppie della finale', 'users-group'));
       if (t.fantasma && t.fantasma.ko.length) out.push(b('fantasma-undo', 'Annulla ultimo sorteggio', 'arrow-back-up'));
       if (t.formato === 'gironi_ko' && Logic.poolsComplete(t)) out.push(b('tour-bracket', t.bracket ? 'Rigenera tabellone' : 'Genera tabellone', 'tournament', t.bracket ? '' : 'primary'));
       if (Logic.placements(t)) out.push(b('tour-close', 'Concludi torneo', 'flag-check', 'primary'));
@@ -482,10 +487,11 @@ const App = (() => {
     const out = ko.map((rd, r) => {
       const last = r === ko.length - 1, editable = last && !t.closed;
       if (rd.final) {
-        return `<section class="card"><h3>${icon('trophy')} Finale a 4</h3>
-          <p class="muted small">Ognuno gioca con ciascuno degli altri come compagno; vince chi ottiene più vittorie (poi differenza punti).</p>
-          ${rd.matches.map((m, i) => pairRow(t, m, editable, `Gara ${i + 1}`)).join('')}
-          ${standingsTable(t, Logic.fantasmaFinalStandings(t), 0, true)}</section>`;
+        const m = rd.matches[0];
+        return `<section class="card"><h3>${icon('trophy')} Finale</h3>
+          <p class="muted small">Gara secca tra i 4 giocatori rimasti.</p>
+          ${pairRow(t, m, editable)}
+          ${m.stats ? `<div class="champion">${icon('trophy')} Vincitori: <strong>${m[m.stats.winner].map(id => pname(t, id)).join(' e ')}</strong></div>` : ''}</section>`;
       }
       const n = rd.ids.length;
       return `<section class="card"><h3>${n === 8 ? 'Semifinali' : n === 16 ? 'Quarti di finale' : n === 32 ? 'Ottavi di finale' : 'Turno ' + (r + 1)} <span class="muted small">· ${n} giocatori</span></h3>
@@ -605,8 +611,9 @@ const App = (() => {
             <label>Turni per girone<input type="number" min="1" max="20" name="poolTurni" value="${c.poolTurni}"></label>
             <label>Finalisti<select name="finalisti">${Logic.FINALISTS.map(n => `<option ${n == c.finalisti ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           </div>
-          <p class="muted small">Iscrizione individuale. A ogni gara il compagno viene sorteggiato${' '}(nei tornei misti si formano quando possibile coppie uomo+donna).
-            Dopo i gironi passano i migliori; nella fase finale a ogni turno nuovo sorteggio: la coppia vincente passa, quella perdente esce. Con 4 giocatori si gioca la finale a rotazione.</p>
+          <p class="muted small">Iscrizione individuale. A ogni gara il compagno viene sorteggiato (nei tornei misti si formano quando possibile coppie uomo+donna).
+            Dopo i gironi passano i migliori; nella fase finale a ogni turno nuovo sorteggio: la coppia vincente passa, quella perdente esce.
+            Con 4 giocatori rimasti si gioca la finale secca, con coppie sorteggiate o scelte dall’organizzatore.</p>
         </fieldset>
         <fieldset data-show="americana"><legend>Americana</legend>
           <div class="row">
@@ -1034,6 +1041,23 @@ const App = (() => {
       save();
       toast('Sorteggio eseguito: nuove coppie formate.', 'ok');
     },
+    'final-pairs': d => {
+      const t = tourById(d.id);
+      const last = t.fantasma.ko[t.fantasma.ko.length - 1];
+      const ids = last && last.final && !Logic.fantasmaNextIds(t) ? last.ids : Logic.fantasmaNextIds(t);
+      if (!ids || ids.length !== 4) return toast('La finale si compone con 4 giocatori.', 'err');
+      const cur = last && last.final ? last.matches[0].a : null;
+      const mate = cur ? cur.find(x => x !== ids[0]) || cur[1] : null;
+      openDialog(`
+        <form data-form="final-pairs"><input type="hidden" name="tid" value="${t.id}">
+          <h2>Coppie della finale</h2>
+          <p>Giocatori rimasti: ${ids.map(id => `<strong>${pname(t, id)}</strong>`).join(', ')}.</p>
+          <input type="hidden" name="p0" value="${ids[0]}">
+          <label>Compagno di ${pname(t, ids[0])}<select name="mate">${ids.slice(1).map(id => `<option value="${id}" ${cur && cur.includes(ids[0]) && id === mate ? 'selected' : ''}>${pname(t, id)}${t.genere === 'misto' ? ` (${SESSI[t.sex[id]] || '?'})` : ''}</option>`).join('')}</select></label>
+          <p class="muted small">Gli altri due giocatori formano la coppia avversaria.${t.genere === 'misto' ? ` ${pname(t, ids[0])} è ${(SESSI[t.sex[ids[0]]] || '').toLowerCase()}.` : ''}</p>
+          <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Conferma finale</button></div>
+        </form>`);
+    },
     'fantasma-undo': d => {
       if (!confirm('Annullare l’ultimo sorteggio della fase finale? I suoi risultati verranno cancellati.')) return;
       Logic.fantasmaUndo(tourById(d.id));
@@ -1262,6 +1286,18 @@ const App = (() => {
       t.results[v.key] = Array.isArray(m.a) ? { sets, closed: true } : { a: m.a, b: m.b, sets: forfeit ? [] : sets, forfeit, closed: true };
       closeDialog();
       save();
+    },
+    'final-pairs': v => {
+      const t = tourById(v.tid);
+      const last = t.fantasma.ko[t.fantasma.ko.length - 1];
+      const redo = last && last.final && !Logic.fantasmaNextIds(t);
+      const ids = redo ? last.ids : Logic.fantasmaNextIds(t);
+      const a = [v.p0, v.mate], b = ids.filter(id => !a.includes(id));
+      if (redo) Logic.fantasmaSetFinal(t, [a, b]); else Logic.fantasmaAdvance(t, [a, b]);
+      ui.tab[t.id] = 'fko';
+      closeDialog();
+      save();
+      toast('Finale composta.', 'ok');
     },
     course: (v, f) => {
       const s = S();

@@ -538,7 +538,8 @@ const Logic = (() => {
 
   // ---------- torneo fantasma ----------
   // Gironi individuali con compagno sorteggiato a ogni gara; poi fase finale: a ogni turno nuovo sorteggio,
-  // la coppia vincente passa e quella perdente esce. Con 4 giocatori rimasti si gioca la finale a rotazione.
+  // la coppia vincente passa e quella perdente esce. Con 4 giocatori rimasti si gioca la finale secca,
+  // con coppie sorteggiate o scelte dall'organizzatore.
 
   const avg = (r, k) => (r.played ? k(r) / r.played : 0);
   // Medie per partita: nei gironi con riposi non tutti giocano lo stesso numero di gare.
@@ -566,16 +567,10 @@ const Logic = (() => {
   const roundDone = rd => rd.matches.every(m => m.stats);
   const winnersOf = rd => rd.matches.flatMap(m => m[m.stats.winner]);
 
-  // Finale a 4: ognuno gioca con ciascuno degli altri (nei misti solo le coppie uomo+donna, se possibile).
-  function finalRound(t, ids, key) {
-    const [p, q, r, s] = ids;
-    let combos = [[[p, q], [r, s]], [[p, r], [q, s]], [[p, s], [q, r]]];
-    if (mixedOf(t)) {
-      const mixedPair = a => isMale(t, a[0]) !== isMale(t, a[1]);
-      const ok = combos.filter(([a, b]) => mixedPair(a) && mixedPair(b));
-      if (ok.length) combos = ok;
-    }
-    return { final: true, ids, matches: combos.map(([a, b], i) => ({ key: `${key}${i}`, a, b })) };
+  // Finale secca tra i 4 giocatori rimasti: pairs = [[a1, a2], [b1, b2]] scelte a mano, altrimenti sorteggio.
+  function finalRound(t, ids, pairs) {
+    const [a, b] = pairs || drawRound(t, ids, { partner: {}, opp: {} })[0];
+    return { final: true, ids, matches: [{ key: 'KF-0', a, b }] };
   }
 
   // Stato della fase finale: cosa può fare l'organizzatore adesso.
@@ -587,14 +582,20 @@ const Logic = (() => {
     return roundDone(last) ? 'next' : 'ko';
   }
 
-  // Sorteggia il turno successivo della fase finale (o la finale a 4).
-  function fantasmaAdvance(t) {
+  // Giocatori che disputeranno il prossimo turno della fase finale.
+  function fantasmaNextIds(t) {
     const st = fantasmaStage(t);
-    if (st !== 'start' && st !== 'next') return;
-    const ko = fantasmaKo(t);
-    const ids = st === 'start' ? fantasmaQualifiers(t) : winnersOf(ko[ko.length - 1]);
+    if (st === 'start') return fantasmaQualifiers(t);
+    if (st === 'next') { const ko = fantasmaKo(t); return winnersOf(ko[ko.length - 1]); }
+    return null;
+  }
+
+  // Sorteggia il turno successivo della fase finale; per la finale le coppie possono essere scelte a mano.
+  function fantasmaAdvance(t, pairs) {
+    const ids = fantasmaNextIds(t);
+    if (!ids) return;
     const r = t.fantasma.ko.length;
-    if (ids.length <= 4) { t.fantasma.ko.push(finalRound(t, ids, 'KF-')); return; }
+    if (ids.length <= 4) { t.fantasma.ko.push(finalRound(t, ids, pairs)); return; }
     const best = drawRound(t, ids, { partner: {}, opp: {} });
     t.fantasma.ko.push({ ids, matches: best.map(([a, b], i) => ({ key: `K${r}-${i}`, a, b })) });
   }
@@ -605,10 +606,13 @@ const Logic = (() => {
     t.closed = false;
   }
 
-  function fantasmaFinalStandings(t) {
-    const ko = fantasmaKo(t), last = ko[ko.length - 1];
-    if (!last || !last.final) return [];
-    return playerRows(last.ids, last.matches).sort((x, y) => y.w - x.w || (y.pw - y.pl) - (x.pw - x.pl) || y.pw - x.pw || seedOf(t, x.id) - seedOf(t, y.id));
+  // Cambia le coppie della finale già sorteggiata (solo prima del risultato).
+  function fantasmaSetFinal(t, pairs) {
+    const last = t.fantasma.ko[t.fantasma.ko.length - 1];
+    if (!last || !last.final) return;
+    delete t.results['KF-0'];
+    Object.assign(last, finalRound(t, last.ids, pairs));
+    t.closed = false;
   }
 
   // ---------- piazzamenti ----------
@@ -627,7 +631,10 @@ const Logic = (() => {
     if (t.formato === 'fantasma') {
       if (fantasmaStage(t) !== 'done') return null;
       const ko = fantasmaKo(t);
-      fantasmaFinalStandings(t).forEach((r, i) => { pl[r.id] = i + 1; });
+      // Finale: i due vincitori primi a pari merito, gli altri due terzi.
+      const fm = ko[ko.length - 1].matches[0], w = fm.stats.winner;
+      fm[w].forEach(id => { pl[id] = 1; });
+      fm[w === 'a' ? 'b' : 'a'].forEach(id => { pl[id] = 3; });
       better = 4;
       for (let r = ko.length - 2; r >= 0; r--) {
         const losers = ko[r].matches.flatMap(m => m[m.stats.winner === 'a' ? 'b' : 'a']);
@@ -767,7 +774,7 @@ const Logic = (() => {
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
-    fantasmaAdvance, fantasmaUndo, fantasmaFinalStandings,
+    fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
     tablePoints, pointsRows, givesPoints, entryPoints, playerPoints, entryPlayers, ranking, rankMap, playerHistory
   };
 })();
