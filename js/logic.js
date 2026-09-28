@@ -12,11 +12,15 @@ const Logic = (() => {
     eliminazione: 'Eliminazione diretta',
     doppia: 'Doppia eliminazione',
     americana: "All'americana (compagni a rotazione)",
+    americana_tempo: 'Americana a tempo (squadre, gare a tempo)',
     fantasma: 'Torneo fantasma (compagno sorteggiato a ogni gara)'
   };
   // Formule a iscrizione individuale, giocate in doppio con compagni che cambiano.
   const INDIVIDUAL = ['americana', 'fantasma'];
   const isIndividual = f => INDIVIDUAL.includes(f);
+  // Iscrizione individuale per questo torneo (americana a tempo con squadre sorteggiate compresa).
+  const individualEntry = t => isIndividual(t.formato) || (t.formato === 'americana_tempo' && t.config.squadre === 'sorteggio');
+  const TEMPO_CRITERI = { quoziente: 'Quoziente punti (fatti / subiti)', punti: 'Punti fatti' };
   const FINALISTS = [4, 8, 16, 32];
   const POINTS = [9, 11, 15, 21];
   const POOL_TYPES = { rr: 'Tutti contro tutti', fivb: 'FIVB (vincenti / perdenti)' };
@@ -29,7 +33,8 @@ const Logic = (() => {
       sets: 1, punti: 11, puntiDecisivo: 11,
       poolSize: 4, qualify: 2, poolType: 'rr', thirdPlace: true,
       turni: 5, campi: 0, criterio: 'punti',
-      poolPlayers: 8, poolTurni: 4, finalisti: 8
+      poolPlayers: 8, poolTurni: 4, finalisti: 8,
+      squadre: 'iscrizione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente'
     };
   }
 
@@ -37,7 +42,7 @@ const Logic = (() => {
     t.config = Object.assign(defaultConfig(), t.config || {});
     if (!t.results) t.results = {};
     if (!t.entries) t.entries = [];
-    ['seeds', 'pools', 'bracket', 'americana', 'fantasma', 'sex'].forEach(k => { if (t[k] === undefined) t[k] = null; });
+    ['seeds', 'pools', 'bracket', 'americana', 'fantasma', 'tempo', 'sex'].forEach(k => { if (t[k] === undefined) t[k] = null; });
     t.closed = !!t.closed;
     if (t.coefficiente == null) t.coefficiente = 1;
     return t;
@@ -195,6 +200,12 @@ const Logic = (() => {
       case 'girone_unico': return n < 3 ? 'Servono almeno 3 iscritti.' : null;
       case 'doppia': return n < 4 ? 'Servono almeno 4 iscritti.' : null;
       case 'americana': return n < 4 ? 'Servono almeno 4 giocatori.' : null;
+      case 'americana_tempo': {
+        const teams = c.squadre === 'sorteggio' ? Math.floor(n / 2) : n;
+        if (c.squadre === 'sorteggio' && n % 2) return 'Con le squadre sorteggiate serve un numero pari di iscritti.';
+        if (teams < 2) return 'Servono almeno 2 squadre.';
+        return Number(c.maxPartite) >= 1 ? null : 'Indica il numero massimo di partite per squadra.';
+      }
       case 'fantasma': {
         if (n < 4) return 'Servono almeno 4 giocatori.';
         if (Number(c.poolPlayers) < 4) return 'Servono almeno 4 giocatori per girone.';
@@ -225,7 +236,8 @@ const Logic = (() => {
     const f = t.formato, c = t.config;
     t.seeds = ids.slice();
     t.sex = sex || {};
-    t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.results = {}; t.closed = false;
+    t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.tempo = null; t.results = {}; t.closed = false;
+    if (f === 'americana_tempo') { t.tempo = generateTempo(t, ids); return; }
     if (f === 'americana') { t.americana = generateRotation(t, ids, Number(c.turni) || 1, Number(c.campi) || 0, 'A'); return; }
     if (f === 'fantasma') {
       const groups = snake(ids, Math.ceil(ids.length / c.poolPlayers));
@@ -254,7 +266,7 @@ const Logic = (() => {
   }
 
   function resetDraw(t) {
-    t.seeds = null; t.sex = null; t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.results = {}; t.closed = false;
+    t.seeds = null; t.sex = null; t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.tempo = null; t.results = {}; t.closed = false;
   }
 
   function resetBracket(t) {
@@ -437,8 +449,8 @@ const Logic = (() => {
   const mixedOf = t => t.genere === 'misto';
   const isMale = (t, id) => (t.sex || {})[id] === 'M';
 
-  // Una possibile composizione del turno: [[a1, a2], [b1, b2]] per ogni gara.
-  function candidateRound(t, active) {
+  // Coppie casuali; nei misti quante più coppie uomo+donna possibile (prima le miste, poi le altre).
+  function makePairs(t, active) {
     let pairs = [];
     if (mixedOf(t)) {
       const M = shuffle(active.filter(id => isMale(t, id))), F = shuffle(active.filter(id => !isMale(t, id)));
@@ -451,6 +463,12 @@ const Logic = (() => {
       const p = shuffle(active.slice());
       for (let i = 0; i + 1 < p.length; i += 2) pairs.push([p[i], p[i + 1]]);
     }
+    return pairs;
+  }
+
+  // Una possibile composizione del turno: [[a1, a2], [b1, b2]] per ogni gara.
+  function candidateRound(t, active) {
+    const pairs = makePairs(t, active);
     const out = [];
     for (let i = 0; i + 1 < pairs.length; i += 2) out.push([pairs[i], pairs[i + 1]]);
     return out;
@@ -615,6 +633,76 @@ const Logic = (() => {
     t.closed = false;
   }
 
+  // ---------- americana a tempo ----------
+  // Squadre fisse (coppie iscritte o sorteggiate al via). Gare a tempo: vince chi fa più punti, pareggio possibile.
+  // Calendario a turni, senza ripetere gli avversari finché possibile, fino al numero massimo di partite per squadra.
+
+  function generateTempo(t, ids) {
+    let teams;
+    if (t.config.squadre === 'sorteggio') {
+      const pairs = makePairs(t, ids);
+      teams = pairs.map((players, i) => ({ id: 'S' + i, players }));
+    } else {
+      teams = ids.map(id => ({ id, players: null }));
+    }
+    const max = Math.max(1, Number(t.config.maxPartite) || 1);
+    const tids = teams.map(x => x.id);
+    const played = Object.fromEntries(tids.map(id => [id, 0]));
+    const base = roundRobin(tids);
+    const nRounds = Math.max(...base.map(m => m.round));
+    const rounds = [];
+    for (let cycle = 0; rounds.length < 200; cycle++) {
+      let added = false;
+      for (let r = 1; r <= nRounds; r++) {
+        const ms = base.filter(m => m.round === r && played[m.a] < max && played[m.b] < max);
+        if (!ms.length) continue;
+        ms.forEach(m => { played[m.a]++; played[m.b]++; });
+        const k = rounds.length;
+        rounds.push({ matches: ms.map((m, i) => ({ key: `T${k}-${i}`, a: cycle % 2 ? m.b : m.a, b: cycle % 2 ? m.a : m.b })),
+          rest: tids.filter(id => !ms.some(m => m.a === id || m.b === id)) });
+        added = true;
+      }
+      if (!added || tids.every(id => played[id] >= max)) break;
+    }
+    return { teams, rounds };
+  }
+
+  function tempoStats(res) {
+    if (!res || !res.closed || res.pa == null || res.pb == null) return null;
+    return { winner: res.pa > res.pb ? 'a' : res.pb > res.pa ? 'b' : null, draw: res.pa === res.pb, a: { pf: res.pa, ps: res.pb }, b: { pf: res.pb, ps: res.pa } };
+  }
+
+  function tempoMatches(t) {
+    if (!t.tempo) return [];
+    const out = [];
+    t.tempo.rounds.forEach((rd, r) => rd.matches.forEach(m => {
+      const res = t.results[m.key];
+      const stats = tempoStats(res);
+      out.push(Object.assign({}, m, { round: r, res: stats ? res : null, stats }));
+    }));
+    return out;
+  }
+
+  const tempoComplete = t => !!t.tempo && tempoMatches(t).every(m => m.stats);
+  const quoziente = r => (r.ps === 0 ? (r.pf > 0 ? Infinity : 0) : r.pf / r.ps);
+
+  function tempoStandings(t) {
+    const rows = t.tempo.teams.map(x => ({ id: x.id, played: 0, w: 0, d: 0, l: 0, pf: 0, ps: 0 }));
+    const by = Object.fromEntries(rows.map(r => [r.id, r]));
+    tempoMatches(t).forEach(m => {
+      if (!m.stats) return;
+      ['a', 'b'].forEach(side => {
+        const r = by[m[side]], s = m.stats[side];
+        r.played++; r.pf += s.pf; r.ps += s.ps;
+        if (m.stats.draw) r.d++; else if (m.stats.winner === side) r.w++; else r.l++;
+      });
+    });
+    const q = (x, y) => (quoziente(y) === quoziente(x) ? 0 : quoziente(y) > quoziente(x) ? 1 : -1);
+    const byQ = t.config.criterioTempo !== 'punti';
+    return rows.sort((x, y) => (byQ ? q(x, y) || y.pf - x.pf : y.pf - x.pf || q(x, y))
+      || y.w - x.w || seedOf(t, x.id) - seedOf(t, y.id));
+  }
+
   // ---------- piazzamenti ----------
 
   function placements(t) {
@@ -628,6 +716,12 @@ const Logic = (() => {
       }
     };
     if (!t.seeds) return null;
+    if (t.formato === 'americana_tempo') {
+      // Il torneo finisce quando si sono giocate tutte le gare, oppure quando l'organizzatore lo interrompe.
+      if (!tempoComplete(t) && !t.closed) return null;
+      tempoStandings(t).forEach((r, i) => { pl[r.id] = i + 1; });
+      return pl;
+    }
     if (t.formato === 'fantasma') {
       if (fantasmaStage(t) !== 'done') return null;
       const ko = fantasmaKo(t);
@@ -720,10 +814,24 @@ const Logic = (() => {
   }
 
   // I punti in tabella sono punti di coppia: nel doppio (anche americana e fantasma) ogni giocatore ne prende metà.
-  const halves = t => t.disciplina === 'doppio' || isIndividual(t.formato);
+  const halves = t => t.disciplina === 'doppio' || isIndividual(t.formato) || t.formato === 'americana_tempo';
   const playerPoints = (state, t, place) => round2(entryPoints(state, t, place) / (halves(t) ? 2 : 1));
 
   const entryPlayers = e => [e.p1, e.p2].filter(Boolean);
+
+  // Piazzamento di ogni giocatore del torneo: uid -> posizione (anche con squadre sorteggiate).
+  function playerPlaces(t) {
+    const pl = placements(t);
+    if (!pl) return null;
+    const out = {};
+    const userOf = eid => { const e = t.entries.find(x => x.id === eid); return e && e.p1; };
+    if (t.tempo && t.config.squadre === 'sorteggio') {
+      t.tempo.teams.forEach(team => { if (pl[team.id] != null) team.players.forEach(eid => { const u = userOf(eid); if (u) out[u] = pl[team.id]; }); });
+    } else {
+      t.entries.forEach(e => { if (pl[e.id] != null) entryPlayers(e).forEach(uid => { out[uid] = pl[e.id]; }); });
+    }
+    return out;
+  }
 
   // Classifica sociale per giocatore (solo tornei con punti in palio).
   function ranking(state, filter) {
@@ -732,17 +840,13 @@ const Logic = (() => {
       .filter(t => t.closed && givesPoints(state, t) && (!filter.categoriaId || t.categoriaId === filter.categoriaId)
         && (!filter.disciplina || t.disciplina === filter.disciplina))
       .forEach(t => {
-        const pl = placements(t);
-        if (!pl) return;
-        t.entries.forEach(e => {
-          const place = pl[e.id];
-          if (place == null) return;
+        const pp = playerPlaces(t);
+        if (!pp) return;
+        Object.entries(pp).forEach(([uid, place]) => {
           const pts = playerPoints(state, t, place);
-          entryPlayers(e).forEach(uid => {
-            const r = rows[uid] || (rows[uid] = { id: uid, total: 0, events: 0, best: null });
-            r.total = round2(r.total + pts); r.events++;
-            r.best = r.best == null ? place : Math.min(r.best, place);
-          });
+          const r = rows[uid] || (rows[uid] = { id: uid, total: 0, events: 0, best: null });
+          r.total = round2(r.total + pts); r.events++;
+          r.best = r.best == null ? place : Math.min(r.best, place);
         });
       });
     let list = Object.values(rows);
@@ -760,20 +864,20 @@ const Logic = (() => {
   function playerHistory(state, uid) {
     const out = [];
     state.tournaments.filter(t => t.closed).forEach(t => {
-      const pl = placements(t);
-      const e = t.entries.find(x => x.p1 === uid || x.p2 === uid);
-      if (!pl || !e || pl[e.id] == null) return;
-      out.push({ t, place: pl[e.id], pts: givesPoints(state, t) ? playerPoints(state, t, pl[e.id]) : null });
+      const pp = playerPlaces(t);
+      if (!pp || pp[uid] == null) return;
+      out.push({ t, place: pp[uid], pts: givesPoints(state, t) ? playerPoints(state, t, pp[uid]) : null });
     });
     return out.sort((a, b) => (b.t.data || '').localeCompare(a.t.data || ''));
   }
 
   return {
-    BYE, FORMATS, INDIVIDUAL, isIndividual, FINALISTS, POINTS, POOL_TYPES, real, round2, hasPools, hasBracket, defaultConfig, normalize,
+    BYE, FORMATS, INDIVIDUAL, isIndividual, individualEntry, TEMPO_CRITERI, quoziente, FINALISTS, POINTS, POOL_TYPES, real, round2, hasPools, hasBracket, defaultConfig, normalize,
     setsToWin, setTarget, validateResult, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
+    tempoMatches, tempoComplete, tempoStandings,
     fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
     tablePoints, pointsRows, givesPoints, entryPoints, playerPoints, entryPlayers, ranking, rankMap, playerHistory
   };

@@ -83,11 +83,17 @@ const Demo = (() => {
     Logic.startDraw(t5, t5.entries.map(e => e.id), Object.fromEntries(t5.entries.map((e, i) => [e.id, NOMI[i][2]])));
     t5.fantasma.pools.forEach((_, pi) => Logic.fantasmaPoolMatches(t5, pi).forEach(m => play(t5, m)));
 
+    // Americana a tempo: 7 coppie iscritte (una riposa a ogni turno), massimo 4 partite, primi 2 turni giocati.
+    const t6 = Logic.normalize({ id: 't6', nome: 'Americana a tempo del sabato', data: day(0), luogo: 'Circolo', categoriaId: 'cat-club', disciplina: 'doppio', genere: 'misto', formato: 'americana_tempo', coefficiente: 1, iscrizioniAperte: false, config: { squadre: 'iscrizione', minuti: 12, maxPartite: 4, criterioTempo: 'quoziente' } });
+    for (let i = 0; i < 7; i++) t6.entries.push({ id: 'e6-' + i, p1: P(2 * i), p2: P(2 * i + 1) });
+    Logic.startDraw(t6, t6.entries.map(e => e.id));
+    Logic.tempoMatches(t6).filter(m => m.round < 2).forEach(m => { t6.results[m.key] = { a: m.a, b: m.b, pa: 8 + rnd(10), pb: 8 + rnd(10), closed: true }; });
+
     // Torneo futuro con iscrizioni aperte e tabella punti personalizzata.
     const t4 = Logic.normalize({ id: 't4', nome: 'Singolare di novembre', data: day(35), luogo: 'Circolo', categoriaId: 'custom', puntiRows: [[1, 120], [2, 90], [3, 70], [5, 45], [9, 20]], disciplina: 'singolo', genere: 'open', formato: 'gironi_ko', coefficiente: 1, iscrizioniAperte: true, maxIscritti: 16, config: { sets: 3, punti: 11, puntiDecisivo: 11, poolSize: 4, qualify: 2, thirdPlace: true } });
     [1, 4, 6, 10, 13].forEach((i, k) => t4.entries.push({ id: 'e4-' + k, p1: P(i) }));
 
-    s.tournaments = [t1, t2, t3, t5, t4];
+    s.tournaments = [t1, t2, t3, t5, t6, t4];
     return s;
   }
 

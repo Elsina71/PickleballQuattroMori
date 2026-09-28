@@ -53,7 +53,11 @@ dati di esempio (non toccano gli account registrati).
     la coppia vincente passa e quella perdente esce; con 4 giocatori rimasti finale secca, con coppie sorteggiate
     o scelte dall'organizzatore (posizioni per coppie: vincitori 1°, sconfitti 2°,
     coppie eliminate nel turno precedente 3°, poi 5°…)
-  - nei tornei **misti** americana e fantasma formano quante più coppie uomo + donna possibile
+  - **americana a tempo**: squadre fisse (coppie iscritte oppure sorteggiate a inizio torneo), gare a tempo in cui
+    vince chi fa più punti (pareggio possibile); calendario a turni senza ripetere gli avversari fino al numero massimo
+    di partite per squadra; classifica con punti fatti/subiti, vince il miglior **quoziente punti** o chi ha fatto
+    **più punti** (scelta dell'organizzatore); il torneo si può anche interrompere prima
+  - nei tornei **misti** americana e fantasma formano quante più coppie uomo + donna possibile (anche le squadre sorteggiate dell'americana a tempo)
   - partite a **1 set** o **2 set su 3**, ai **9, 11, 15 o 21** punti (terzo set configurabile), 2 punti di scarto
   - ritiro / forfait, classifiche dei gironi con scontro diretto e classifica avulsa, finale 3°/4° opzionale
 - **Classifica sociale** (interna al circolo): per ogni torneo si sceglie se **non assegna punti**, se usa la
