@@ -79,11 +79,12 @@ const Store = (() => {
     if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Email non valida.');
     if ((data.password || '').length < 6) throw new Error('La password deve avere almeno 6 caratteri.');
     if (state.users.some(x => x.email === e)) throw new Error('Esiste già un account con questa email.');
+    if (!['M', 'F'].includes(data.sesso)) throw new Error('Indica il sesso.');
     // Il primo account registrato diventa amministratore.
     const role = state.users.some(x => x.role === 'admin') ? 'user' : 'admin';
     const u = {
       id: uid('u'), nome: data.nome.trim(), cognome: data.cognome.trim(), email: e, tel: (data.tel || '').trim(),
-      sesso: data.sesso || '', livello: data.livello || '', role, pw: await hash(e, data.password), creato: Date.now()
+      sesso: data.sesso, role, pw: await hash(e, data.password), creato: Date.now()
     };
     state.users.push(u);
     save();

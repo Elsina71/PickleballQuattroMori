@@ -19,19 +19,25 @@ Senza dati di esempio, il primo account registrato diventa amministratore.
 
 ## Funzioni
 
-- **Utenti**: registrazione e accesso; ruoli utente / amministratore; profilo con livello di gioco.
+- **Utenti**: registrazione e accesso con nome, cognome, email, telefono e sesso (serve per i tornei
+  maschili, femminili e misti); ruoli utente / amministratore.
 - **Prenotazione campi**: griglia giorno per giorno (campi × orari), slot di durata configurabile,
   limite di prenotazioni al giorno e giorni di anticipo; l'admin può prenotare per altri o bloccare slot.
-- **Tornei** con iscrizione online (singolo, doppio con scelta del compagno, americana individuale):
+- **Tornei** maschili, femminili, misti o open, con iscrizione online e controllo del sesso
+  (nel doppio misto la coppia deve essere uomo + donna):
   - gironi + eliminazione diretta, anche con **gironi “zoppi”** (es. 4-3-3, con bye);
     per **ogni girone** si sceglie **tutti contro tutti** oppure **formula FIVB** (1-4, 2-3, vincenti/perdenti; gironi da 3 o 4)
   - girone unico, eliminazione diretta, doppia eliminazione (con bye automatici)
-  - **all'americana**: compagni a rotazione, senza ripetere compagni/avversari, riposi a rotazione
-  - **torneo fantasma**: in arrivo
+  - **all'americana**: iscrizione individuale, compagni a rotazione senza ripetere compagni/avversari, riposi a rotazione
+  - **torneo fantasma**: iscrizione individuale e compagno sorteggiato a ogni gara. Gironi individuali
+    (classifica sulle medie per partita), poi fase finale con i migliori 4/8/16/32: a ogni turno nuovo sorteggio,
+    la coppia vincente passa e quella perdente esce; con 4 giocatori finale a rotazione (ognuno con ciascuno degli altri)
+  - nei tornei **misti** americana e fantasma formano quante più coppie uomo + donna possibile
   - partite a **1 set** o **2 set su 3**, ai **9, 11, 15 o 21** punti (terzo set configurabile), 2 punti di scarto
   - ritiro / forfait, classifiche dei gironi con scontro diretto e classifica avulsa, finale 3°/4° opzionale
-- **Classifiche per giocatore**: tipologie di torneo con tabella punti per piazzamento × coefficiente;
-  filtri per tipologia, disciplina e sesso; storico del giocatore.
+- **Classifica sociale** (interna al circolo): per ogni torneo si sceglie se **non assegna punti**, se usa la
+  tabella di una **tipologia** oppure una **tabella personalizzata**; punti del piazzamento × coefficiente.
+  I punti delle tabelle sono **di coppia**: nel doppio (anche americana e fantasma) ogni giocatore ne riceve **metà**.
 - **Corsi e lezioni**: creazione, promozione in home (“in evidenza”), iscrizione online con posti limitati.
 - **Stili grafici** a scelta di ogni utente: Moderno, Funny, Semplice, Notte.
 

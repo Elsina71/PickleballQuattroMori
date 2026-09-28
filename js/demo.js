@@ -29,10 +29,10 @@ const Demo = (() => {
     const s = Store.empty();
     s.settings.nome = 'Pickleball Club Demo';
     s.settings.avviso = 'Benvenuti nella bozza della nuova app! Dati di prova: accedi con admin@demo.it / admin123 oppure giocatore@demo.it / demo123.';
-    s.users.push({ id: 'uadmin', nome: 'Admin', cognome: 'Circolo', email: 'admin@demo.it', role: 'admin', sesso: '', livello: '', tel: '', pw: await Store.hash('admin@demo.it', 'admin123') });
+    s.users.push({ id: 'uadmin', nome: 'Admin', cognome: 'Circolo', email: 'admin@demo.it', role: 'admin', sesso: 'M', tel: '', pw: await Store.hash('admin@demo.it', 'admin123') });
     const demoPw = await Store.hash('giocatore@demo.it', 'demo123');
     NOMI.forEach(([nome, cognome, sesso], i) => s.users.push({
-      id: 'up' + i, nome, cognome, sesso, livello: ['2.5', '3.0', '3.5', '4.0'][i % 4], role: 'user', tel: '',
+      id: 'up' + i, nome, cognome, sesso, role: 'user', tel: '333 12345' + String(i).padStart(2, '0'),
       email: i === 0 ? 'giocatore@demo.it' : '', pw: i === 0 ? demoPw : ''
     }));
     const P = i => 'up' + i;
@@ -82,11 +82,17 @@ const Demo = (() => {
     Logic.startDraw(t3, t3.entries.map(e => e.id));
     Logic.americanaMatches(t3).filter(m => m.round < 2).forEach(m => play(t3, m));
 
-    // Torneo futuro con iscrizioni aperte.
-    const t4 = Logic.normalize({ id: 't4', nome: 'Singolare di novembre', data: day(35), luogo: 'Circolo', categoriaId: 'cat-open', disciplina: 'singolo', genere: 'open', formato: 'gironi_ko', coefficiente: 1.2, iscrizioniAperte: true, maxIscritti: 16, config: { sets: 3, punti: 11, puntiDecisivo: 11, poolSize: 4, qualify: 2, thirdPlace: true } });
+    // Torneo fantasma misto, 16 giocatori in 2 gironi da 8: gironi conclusi, pronto per la fase finale.
+    const t5 = Logic.normalize({ id: 't5', nome: 'Fantasma misto', data: day(2), luogo: 'Circolo', categoriaId: '', disciplina: 'doppio', genere: 'misto', formato: 'fantasma', coefficiente: 1, iscrizioniAperte: false, config: { sets: 1, punti: 11, poolPlayers: 8, poolTurni: 4, finalisti: 8 } });
+    for (let i = 0; i < 16; i++) t5.entries.push({ id: 'e5-' + i, p1: P(i) });
+    Logic.startDraw(t5, t5.entries.map(e => e.id), Object.fromEntries(t5.entries.map((e, i) => [e.id, NOMI[i][2]])));
+    t5.fantasma.pools.forEach((_, pi) => Logic.fantasmaPoolMatches(t5, pi).forEach(m => play(t5, m)));
+
+    // Torneo futuro con iscrizioni aperte e tabella punti personalizzata.
+    const t4 = Logic.normalize({ id: 't4', nome: 'Singolare di novembre', data: day(35), luogo: 'Circolo', categoriaId: 'custom', puntiRows: [[1, 120], [2, 90], [3, 70], [5, 45], [9, 20]], disciplina: 'singolo', genere: 'open', formato: 'gironi_ko', coefficiente: 1, iscrizioniAperte: true, maxIscritti: 16, config: { sets: 3, punti: 11, puntiDecisivo: 11, poolSize: 4, qualify: 2, thirdPlace: true } });
     [1, 4, 6, 10, 13].forEach((i, k) => t4.entries.push({ id: 'e4-' + k, p1: P(i) }));
 
-    s.tournaments = [t1, t2, t3, t4];
+    s.tournaments = [t1, t2, t3, t5, t4];
     return s;
   }
 
