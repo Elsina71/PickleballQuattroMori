@@ -1,0 +1,1222 @@
+// Interfaccia: pagine, dialoghi e azioni.
+const App = (() => {
+  const $app = document.getElementById('app');
+  const $dialog = document.getElementById('dialog');
+  const S = () => Store.state;
+  const me = () => Store.current();
+  const isAdmin = () => { const u = me(); return !!u && u.role === 'admin'; };
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const todayKey = () => new Date().toLocaleDateString('sv');
+  const nowHM = () => new Date().toTimeString().slice(0, 5);
+  const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv'); };
+  const fmtDate = (d, long) => (d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', long
+    ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  const icon = n => `<i class="ti ti-${n}" aria-hidden="true"></i>`;
+  const money = n => (Number(n) ? `€ ${Number(n).toLocaleString('it-IT')}` : 'Gratuito');
+
+  const THEMES = {
+    moderno: { nome: 'Moderno', desc: 'Pulito e deciso, verde campo e blu notte.' },
+    funny: { nome: 'Funny', desc: 'Colori pop, forme morbide ed emoji.' },
+    semplice: { nome: 'Semplice', desc: 'Essenziale, bianco e nero, molto leggibile.' },
+    notte: { nome: 'Notte', desc: 'Scuro, riposante per gli occhi.' }
+  };
+  const DISCIPLINE = { singolo: 'Singolo', doppio: 'Doppio' };
+  const GENERI = { open: 'Open', M: 'Maschile', F: 'Femminile', misto: 'Misto' };
+  const LIVELLI = ['', '2.0', '2.5', '3.0', '3.5', '4.0', '4.5', '5.0'];
+
+  const ui = { date: todayKey(), tab: {}, rank: { categoriaId: '', disciplina: '', sesso: '' }, authTab: 'login' };
+
+  function userName(id) {
+    const u = S().users.find(x => x.id === id);
+    return u ? `${u.nome} ${u.cognome}` : '—';
+  }
+
+  function entryLabel(t, id) {
+    if (id === Logic.BYE) return 'bye';
+    const e = t.entries.find(x => x.id === id);
+    if (!e) return '—';
+    const names = [userName(e.p1)];
+    if (t.disciplina === 'doppio' && t.formato !== 'americana') names.push(e.p2 ? userName(e.p2) : '<em>compagno da definire</em>');
+    return names.map(n => (n.startsWith('<em>') ? n : esc(n))).join(' / ');
+  }
+
+  function toast(msg, kind) {
+    const el = document.createElement('div');
+    el.className = 'toast' + (kind ? ' ' + kind : '');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.classList.add('out'), 2600);
+    setTimeout(() => el.remove(), 3100);
+  }
+
+  function save() { Store.save(); render(); }
+
+  // ---------- temi ----------
+
+  function applyTheme(th) {
+    if (!THEMES[th]) th = 'moderno';
+    document.documentElement.dataset.theme = th;
+    try { localStorage.setItem('pbm-theme', th); } catch (e) { /* ignora */ }
+  }
+
+  function themeDialog() {
+    const cur = document.documentElement.dataset.theme || 'moderno';
+    openDialog(`
+      <h2>${icon('palette')} Scegli il tuo stile</h2>
+      <div class="theme-grid">
+        ${Object.entries(THEMES).map(([k, v]) => `
+          <button type="button" class="theme-card ${k === cur ? 'on' : ''}" data-action="set-theme" data-theme="${k}">
+            <span class="theme-preview" data-preview="${k}"><b></b><i></i><i></i></span>
+            <strong>${v.nome}</strong><small>${v.desc}</small>
+          </button>`).join('')}
+      </div>
+      <p class="muted small">${me() ? 'La scelta viene salvata nel tuo profilo.' : 'La scelta vale per questo dispositivo. Accedi per salvarla nel profilo.'}</p>
+      <div class="actions"><button type="button" class="btn" data-action="close-dialog">Chiudi</button></div>`);
+  }
+
+  // ---------- dialoghi ----------
+
+  function openDialog(html) {
+    $dialog.innerHTML = `<div class="dialog-body">${html}</div>`;
+    if (!$dialog.open) $dialog.showModal();
+    const first = $dialog.querySelector('input:not([type=hidden]), select, textarea');
+    if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+  }
+
+  const closeDialog = () => { if ($dialog.open) $dialog.close(); };
+
+  // ---------- componenti ----------
+
+  function sectionHead(title, extra) {
+    return `<div class="section-head"><h2>${title}</h2>${extra || ''}</div>`;
+  }
+
+  function empty(text, ic) {
+    return `<div class="empty">${icon(ic || 'mood-empty')}<p>${text}</p></div>`;
+  }
+
+  function statusBadge(t) {
+    const st = Logic.status(t);
+    const cls = { concluso: 'done', 'in corso': 'live', 'iscrizioni aperte': 'open', 'in preparazione': '' }[st];
+    return `<span class="badge ${cls}">${st}</span>`;
+  }
+
+  function tourCard(t) {
+    const cat = S().categories.find(c => c.id === t.categoriaId);
+    return `
+      <a class="card tour-card" href="#/tornei/${t.id}">
+        <div class="tour-date"><strong>${t.data ? new Date(t.data + 'T12:00').getDate() : '?'}</strong><small>${t.data ? new Date(t.data + 'T12:00').toLocaleDateString('it-IT', { month: 'short' }) : ''}</small></div>
+        <div class="tour-main">
+          <h3>${esc(t.nome)}</h3>
+          <p class="muted small">${esc(Logic.FORMATS[t.formato])} · ${DISCIPLINE[t.disciplina] || ''} ${GENERI[t.genere] || ''}${cat ? ' · ' + esc(cat.nome) : ''}</p>
+          <p class="small">${statusBadge(t)} <span class="muted">${t.entries.length} iscritti</span></p>
+        </div>
+        ${icon('chevron-right')}
+      </a>`;
+  }
+
+  function courseCard(c, full) {
+    const u = me(), n = c.iscritti.length, left = Math.max(0, c.posti - n), mine = u && c.iscritti.includes(u.id);
+    const past = (c.fine || c.inizio) < todayKey();
+    return `
+      <article class="card course-card ${c.promo ? 'promo' : ''}">
+        ${c.promo ? `<span class="ribbon">${icon('star')} In evidenza</span>` : ''}
+        <p class="kicker">${c.tipo === 'lezione' ? 'Lezione' : c.tipo === 'clinic' ? 'Clinic' : 'Corso'} · ${esc(c.livello || 'Tutti i livelli')}</p>
+        <h3>${esc(c.titolo)}</h3>
+        ${full ? `<p>${esc(c.descrizione)}</p>` : ''}
+        <ul class="facts">
+          <li>${icon('calendar')} ${fmtDate(c.inizio)}${c.fine && c.fine !== c.inizio ? ' → ' + fmtDate(c.fine) : ''}</li>
+          ${c.orario ? `<li>${icon('clock')} ${esc(c.orario)}</li>` : ''}
+          ${c.istruttore ? `<li>${icon('user-star')} ${esc(c.istruttore)}</li>` : ''}
+          <li>${icon('ticket')} ${money(c.prezzo)}</li>
+          <li>${icon('users')} ${left ? `${left} posti liberi su ${c.posti}` : 'Completo'}</li>
+        </ul>
+        <div class="actions">
+          ${!full ? `<a class="btn" href="#/corsi">Dettagli</a>` : ''}
+          ${full && !past ? (mine
+            ? `<span class="badge done">${icon('check')} Sei iscritto</span><button class="btn" data-action="course-leave" data-id="${c.id}">Annulla iscrizione</button>`
+            : `<button class="btn primary" data-action="course-join" data-id="${c.id}" ${left ? '' : 'disabled'}>Iscriviti</button>`) : ''}
+          ${full && isAdmin() ? `<button class="btn" data-action="course-edit" data-id="${c.id}">${icon('pencil')} Modifica</button>` : ''}
+        </div>
+        ${full && isAdmin() ? `<details class="enrolled"><summary>Iscritti (${n})</summary>${n ? `<ol>${c.iscritti.map(id => `<li>${esc(userName(id))} <button class="link danger" data-action="course-kick" data-id="${c.id}" data-user="${id}">rimuovi</button></li>`).join('')}</ol>` : '<p class="muted small">Nessun iscritto.</p>'}</details>` : ''}
+      </article>`;
+  }
+
+  // ---------- home ----------
+
+  function viewHome() {
+    const s = S(), u = me();
+    const next = s.tournaments.filter(t => !t.closed).sort((a, b) => (a.data || '').localeCompare(b.data || '')).slice(0, 4);
+    const promo = s.courses.filter(c => c.promo && (c.fine || c.inizio) >= todayKey());
+    const mine = u ? myBookings(u).slice(0, 3) : [];
+    return `
+      <section class="hero">
+        <div>
+          <p class="kicker">${u ? `Ciao ${esc(u.nome)}!` : 'Benvenuto'}</p>
+          <h1>${esc(s.settings.nome)}</h1>
+          <p>Prenota un campo, iscriviti a tornei e corsi, segui classifiche e risultati.</p>
+          <div class="actions">
+            <a class="btn primary big" href="#/prenota">${icon('calendar-plus')} Prenota un campo</a>
+            <a class="btn big" href="#/tornei">${icon('trophy')} Tornei</a>
+          </div>
+        </div>
+        <div class="hero-ball" aria-hidden="true"></div>
+      </section>
+      ${!s.users.length ? `<div class="notice">${icon('flask')} <span>App ancora vuota: carica i dati di esempio per provarla, oppure registrati (il primo account diventa amministratore).</span>
+        <button class="btn primary small" data-action="demo">Carica dati di esempio</button></div>` : ''}
+      ${s.settings.avviso ? `<div class="notice">${icon('speakerphone')} <span>${esc(s.settings.avviso)}</span></div>` : ''}
+      ${u ? `<section>${sectionHead('Le tue prossime prenotazioni', '<a href="#/profilo">Tutte</a>')}
+        ${mine.length ? `<div class="list">${mine.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar')}</section>` : ''}
+      <section>${sectionHead('Tornei in programma', '<a href="#/tornei">Tutti</a>')}
+        ${next.length ? `<div class="grid">${next.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
+      <section>${sectionHead('Corsi e lezioni in evidenza', '<a href="#/corsi">Tutti</a>')}
+        ${promo.length ? `<div class="grid">${promo.map(c => courseCard(c, false)).join('')}</div>` : empty('Nessun corso in evidenza.', 'school')}</section>`;
+  }
+
+  // ---------- prenotazioni campi ----------
+
+  function timeSlots(st) {
+    const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+    const out = [], step = Number(st.slotMin) || 60;
+    for (let m = toMin(st.apertura); m + step <= toMin(st.chiusura); m += step) out.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
+    return out;
+  }
+
+  function endOf(start) {
+    const [h, m] = start.split(':').map(Number), e = h * 60 + m + (Number(S().settings.slotMin) || 60);
+    return String(Math.floor(e / 60) % 24).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0');
+  }
+
+  const isPast = (date, start) => date < todayKey() || (date === todayKey() && start <= nowHM());
+  const courtName = id => { const c = S().courts.find(x => x.id === id); return c ? c.nome : 'Campo eliminato'; };
+
+  function myBookings(u) {
+    return S().bookings.filter(b => b.userId === u.id && !isPast(b.date, b.start))
+      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  }
+
+  function bookingItem(b) {
+    return `<div class="list-item">
+      <div>${icon('calendar-event')} <strong>${fmtDate(b.date)}</strong> · ${b.start}–${endOf(b.start)}<br><span class="muted small">${esc(courtName(b.courtId))}</span></div>
+      <button class="btn small" data-action="booking-cancel" data-id="${b.id}">Annulla</button></div>`;
+  }
+
+  function viewBook() {
+    const s = S(), d = ui.date, u = me(), slots = timeSlots(s.settings);
+    const max = addDays(todayKey(), Number(s.settings.giorniAnticipo) || 7);
+    const cell = (c, start) => {
+      const b = s.bookings.find(x => x.courtId === c.id && x.date === d && x.start === start);
+      const past = isPast(d, start);
+      if (b && b.blocked) return `<td class="slot blocked"><span>${icon('lock')} ${esc(b.blocked)}</span>${isAdmin() && !past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">sblocca</button>` : ''}</td>`;
+      if (b && u && b.userId === u.id) return `<td class="slot mine"><span>${icon('user-check')} Tua</span>${!past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">annulla</button>` : ''}</td>`;
+      if (b) return `<td class="slot busy"><span>${isAdmin() ? esc(userName(b.userId)) : 'Occupato'}</span>${isAdmin() && !past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">annulla</button>` : ''}</td>`;
+      if (past || d > max) return '<td class="slot off">—</td>';
+      return `<td class="slot free"><button data-action="book" data-court="${c.id}" data-start="${start}">Libero</button></td>`;
+    };
+    return `
+      <h1>Prenota un campo</h1>
+      <p class="muted">Slot da ${s.settings.slotMin} minuti · prenotabili fino a ${s.settings.giorniAnticipo} giorni prima · massimo ${s.settings.maxGiorno} al giorno per persona.</p>
+      ${u ? '' : `<div class="notice">${icon('info-circle')} <span>Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.</span></div>`}
+      <div class="date-nav">
+        <button class="btn icon" data-action="day" data-delta="-1" aria-label="Giorno precedente" ${d <= todayKey() ? 'disabled' : ''}>${icon('chevron-left')}</button>
+        <input type="date" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" aria-label="Data">
+        <button class="btn icon" data-action="day" data-delta="1" aria-label="Giorno successivo" ${d >= max ? 'disabled' : ''}>${icon('chevron-right')}</button>
+        <strong class="date-label">${fmtDate(d, true)}</strong>
+      </div>
+      ${s.courts.length ? `
+      <div class="table-wrap">
+        <table class="booking">
+          <thead><tr><th>Ora</th>${s.courts.map(c => `<th>${esc(c.nome)}</th>`).join('')}</tr></thead>
+          <tbody>${slots.map(st => `<tr><th>${st}</th>${s.courts.map(c => cell(c, st)).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>` : empty('Nessun campo configurato. L’amministratore può aggiungerli da Amministrazione.', 'layout-grid')}`;
+  }
+
+  function book(courtId, start, userId) {
+    S().bookings.push({ id: Store.uid('b'), courtId, date: ui.date, start, userId, note: '' });
+    save();
+    toast(`Prenotato ${courtName(courtId)} alle ${start}`, 'ok');
+  }
+
+  // ---------- tornei ----------
+
+  function viewTournaments() {
+    const list = S().tournaments.slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    const open = list.filter(t => !t.closed), done = list.filter(t => t.closed).reverse();
+    return `
+      ${sectionHead('<span class="h1">Tornei</span>', isAdmin() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : '')}
+      <section>${sectionHead('In corso e in programma')}
+        ${open.length ? `<div class="grid">${open.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
+      <section>${sectionHead('Conclusi')}
+        ${done.length ? `<div class="grid">${done.map(tourCard).join('')}</div>` : empty('Ancora nessun torneo concluso.', 'archive')}</section>`;
+  }
+
+  function scoreText(m) {
+    if (!m.stats) return '';
+    if (m.res.forfeit) return 'rit.';
+    return m.res.sets.map(([a, b]) => `${a}-${b}`).join(' · ');
+  }
+
+  // Riga partita. names: [htmlA, htmlB]
+  function matchRow(t, m, names, label) {
+    const w = m.stats ? m.stats.winner : null;
+    const canEdit = isAdmin() && !t.closed && names.ok;
+    const tag = canEdit ? 'button' : 'div';
+    return `<${tag} class="match ${m.stats ? 'played' : ''} ${canEdit ? 'editable' : ''}" ${canEdit ? `data-action="result" data-key="${m.key}"` : ''}>
+      ${label ? `<span class="match-label">${label}</span>` : ''}
+      <span class="side ${w === 'a' ? 'win' : ''}">${names[0]}</span>
+      <span class="score">${m.stats ? esc(scoreText(m)) : canEdit ? icon('pencil') : 'vs'}</span>
+      <span class="side right ${w === 'b' ? 'win' : ''}">${names[1]}</span>
+    </${tag}>`;
+  }
+
+  function teamNames(t, m, fallback) {
+    const one = (id, side) => {
+      if (id == null) return `<em class="muted">${fallback ? esc(fallback[side]) : 'da definire'}</em>`;
+      return entryLabel(t, id);
+    };
+    const names = [one(m.a, 0), one(m.b, 1)];
+    names.ok = Logic.real(m.a) && Logic.real(m.b);
+    return names;
+  }
+
+  function stdMatch(t, m, label) {
+    if (m.bye) return `<div class="match bye"><span class="side">${entryLabel(t, m.winner)}</span><span class="score">bye</span><span class="side right muted">passa il turno</span></div>`;
+    const fb = m.from ? [`${m.from[0]} ${labelOf(t, m.from[1])}`, `${m.from[0]} ${labelOf(t, m.from[2])}`] : null;
+    return matchRow(t, m, teamNames(t, m, fb), label);
+  }
+
+  function labelOf(t, key) {
+    const pm = /^P(\d+)-/.exec(key);
+    if (!pm) return key;
+    const m = Logic.poolMatches(t, +pm[1]).find(x => x.key === key);
+    return m && m.label ? m.label : key;
+  }
+
+  function standingsTable(t, rows, qualify, individual) {
+    return `<div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>${individual ? 'Giocatore' : 'Squadra'}</th><th title="Partite">G</th><th title="Vittorie">V</th><th title="Sconfitte">P</th>${individual ? '' : '<th title="Set vinti-persi">Set</th>'}<th title="Punti fatti-subiti">Punti</th><th title="Differenza punti">+/-</th></tr></thead>
+      <tbody>${rows.map((r, i) => `<tr class="${i < qualify ? 'q' : ''}">
+        <td>${i + 1}</td><td class="name">${individual ? esc(userName(t.entries.find(e => e.id === r.id).p1)) : entryLabel(t, r.id)}</td>
+        <td>${r.played}</td><td><strong>${r.w}</strong></td><td>${r.l}</td>${individual ? '' : `<td>${r.sw}-${r.sl}</td>`}<td>${r.pw}-${r.pl}</td><td>${r.pw - r.pl > 0 ? '+' : ''}${r.pw - r.pl}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function tabsFor(t) {
+    const tabs = [['iscritti', `Iscritti (${t.entries.length})`]];
+    if (t.pools) tabs.push(['gironi', t.formato === 'girone_unico' ? 'Girone' : 'Gironi']);
+    if (Logic.hasBracket(t.formato) && (t.bracket || t.pools)) tabs.push(['tabellone', 'Tabellone']);
+    if (t.americana) tabs.push(['turni', 'Turni'], ['live', 'Classifica live']);
+    if (t.seeds) tabs.push(['finale', 'Classifica finale']);
+    return tabs;
+  }
+
+  function viewTournament(id) {
+    const t = S().tournaments.find(x => x.id === id);
+    if (!t) return empty('Torneo non trovato.', 'alert-circle');
+    const u = me(), cat = S().categories.find(c => c.id === t.categoriaId);
+    const tabs = tabsFor(t);
+    let tab = ui.tab[t.id];
+    if (!tabs.some(x => x[0] === tab)) tab = tabs[tabs.length > 1 ? 1 : 0][0];
+    const myEntry = u && t.entries.find(e => e.p1 === u.id || e.p2 === u.id);
+    const full = t.maxIscritti && t.entries.length >= t.maxIscritti;
+    const c = t.config;
+    const scoring = `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}${c.sets == 3 && c.puntiDecisivo != c.punti ? ` (terzo ai ${c.puntiDecisivo})` : ''}`;
+
+    let body = '';
+    if (tab === 'iscritti') body = tabEntries(t);
+    else if (tab === 'gironi') body = tabPools(t);
+    else if (tab === 'tabellone') body = tabBracket(t);
+    else if (tab === 'turni') body = tabRounds(t);
+    else if (tab === 'live') body = standingsTable(t, Logic.americanaStandings(t), 0, true) + `<p class="muted small">Ordinata per ${t.config.criterio === 'vittorie' ? 'vittorie, poi punti fatti' : 'punti fatti, poi vittorie'}.</p>`;
+    else if (tab === 'finale') body = tabFinal(t);
+
+    return `
+      <p><a href="#/tornei">${icon('arrow-left')} Tornei</a></p>
+      <header class="tour-head">
+        <div>
+          <h1>${esc(t.nome)}</h1>
+          <p class="muted">${icon('calendar')} ${fmtDate(t.data, true)}${t.luogo ? ' · ' + icon('map-pin') + ' ' + esc(t.luogo) : ''}</p>
+          <p class="chips">${statusBadge(t)}<span class="chip">${esc(Logic.FORMATS[t.formato])}</span><span class="chip">${DISCIPLINE[t.disciplina]} ${GENERI[t.genere] || ''}</span>
+            <span class="chip">${scoring}</span>${cat ? `<span class="chip">${esc(cat.nome)}${Number(t.coefficiente) !== 1 ? ' ×' + t.coefficiente : ''}</span>` : ''}</p>
+          ${t.descrizione ? `<p>${esc(t.descrizione)}</p>` : ''}
+        </div>
+      </header>
+      ${t.iscrizioniAperte && !t.seeds ? `<div class="notice ok">${icon('clipboard-check')} <span>Iscrizioni aperte${t.maxIscritti ? ` · ${t.entries.length}/${t.maxIscritti}` : ''}.</span>
+        ${myEntry ? `<strong>Sei iscritto.</strong> <button class="btn small" data-action="tour-leave" data-id="${t.id}">Ritira iscrizione</button>`
+        : u ? `<button class="btn primary small" data-action="tour-join" data-id="${t.id}" ${full ? 'disabled' : ''}>${full ? 'Completo' : 'Iscriviti'}</button>`
+        : '<a class="btn small" href="#/profilo">Accedi per iscriverti</a>'}</div>` : ''}
+      ${isAdmin() ? adminTourBar(t) : ''}
+      <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${l}</button>`).join('')}</nav>
+      <div class="tab-body">${body}</div>`;
+  }
+
+  function adminTourBar(t) {
+    const b = (action, label, ic, cls, extra) => `<button class="btn small ${cls || ''}" data-action="${action}" data-id="${t.id}" ${extra || ''}>${icon(ic)} ${label}</button>`;
+    const out = [b('tour-edit', 'Modifica', 'pencil')];
+    if (!t.seeds) {
+      out.push(b('tour-toggle-reg', t.iscrizioniAperte ? 'Chiudi iscrizioni' : 'Apri iscrizioni', t.iscrizioniAperte ? 'lock' : 'lock-open'));
+      out.push(b('entry-add', 'Aggiungi iscritto', 'user-plus'));
+      if (Logic.SOON.includes(t.formato)) out.push(`<span class="muted small">La formula “${esc(Logic.FORMATS[t.formato])}” sarà disponibile a breve.</span>`);
+      else out.push(b('tour-draw', 'Sorteggio / avvia', 'arrows-shuffle', 'primary'));
+    } else if (!t.closed) {
+      if (t.formato === 'gironi_ko' && Logic.poolsComplete(t)) out.push(b('tour-bracket', t.bracket ? 'Rigenera tabellone' : 'Genera tabellone', 'tournament', t.bracket ? '' : 'primary'));
+      if (Logic.placements(t)) out.push(b('tour-close', 'Concludi torneo', 'flag-check', 'primary'));
+      out.push(b('tour-undraw', 'Annulla sorteggio', 'arrow-back-up', 'danger'));
+    } else {
+      out.push(b('tour-reopen', 'Riapri torneo', 'lock-open'));
+    }
+    out.push(b('tour-delete', 'Elimina', 'trash', 'danger'));
+    return `<div class="admin-bar">${icon('key')} ${out.join('')}</div>`;
+  }
+
+  function tabEntries(t) {
+    const rank = Logic.rankMap(S(), t);
+    const pts = e => Logic.round2(Logic.entryPlayers(e).reduce((s, id) => s + (rank[id] || 0), 0));
+    const list = t.seeds ? t.seeds.map(id => t.entries.find(e => e.id === id)).filter(Boolean) : t.entries.slice().sort((a, b) => pts(b) - pts(a));
+    if (!list.length) return empty('Ancora nessun iscritto.', 'users');
+    return `<div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>${t.disciplina === 'doppio' && t.formato !== 'americana' ? 'Coppia' : 'Giocatore'}</th><th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
+      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}</td><td>${pts(e)}</td>
+        ${isAdmin() && !t.seeds ? `<td class="right">${t.disciplina === 'doppio' && t.formato !== 'americana' ? `<button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> ` : ''}<button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
+    </table></div>
+    <p class="muted small">${t.seeds ? 'Ordine delle teste di serie usato nel sorteggio.' : 'Al sorteggio le teste di serie seguono i punti del ranking (tipologia e disciplina del torneo).'}</p>`;
+  }
+
+  function tabPools(t) {
+    const single = t.formato === 'girone_unico';
+    return `<div class="pools">${t.pools.map((p, pi) => {
+      const st = Logic.poolStandings(t, pi);
+      const ms = Logic.poolMatches(t, pi);
+      const rounds = [...new Set(ms.map(m => m.round))];
+      const typeCtl = isAdmin() && !t.closed && !single && Logic.canBeFivb(p)
+        ? `<select data-change="pool-type" data-id="${t.id}" data-pool="${pi}" aria-label="Formula del girone">${Object.entries(Logic.POOL_TYPES).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v}</option>`).join('')}</select>`
+        : `<span class="chip">${Logic.POOL_TYPES[p.type]}</span>`;
+      const rest = r => (p.type === 'rr' && p.teamIds.length % 2
+        ? p.teamIds.filter(id => !ms.some(m => m.round === r && (m.a === id || m.b === id))).map(id => entryLabel(t, id)) : []);
+      return `<section class="card pool">
+        <div class="section-head"><h3>${single ? 'Girone unico' : 'Girone ' + p.name} <span class="muted small">· ${p.teamIds.length} squadre${p.teamIds.length % 2 && p.type === 'rr' ? ' (con bye)' : ''}</span></h3>${typeCtl}</div>
+        ${standingsTable(t, st, single ? 0 : t.config.qualify)}
+        ${rounds.map(r => `<h4>Turno ${r}</h4>${ms.filter(m => m.round === r).map(m => stdMatch(t, m, m.label)).join('')}
+          ${rest(r).length ? `<p class="muted small">Riposa: ${rest(r).join(', ')}</p>` : ''}`).join('')}
+      </section>`;
+    }).join('')}</div>
+    ${!single ? `<p class="muted small">Passano il turno le prime ${t.config.qualify} di ogni girone (evidenziate). Criteri: vittorie, scontro diretto / classifica avulsa, differenza set, differenza punti.</p>` : ''}`;
+  }
+
+  function bracketColumns(t, rounds, names) {
+    return `<div class="bracket">${rounds.map((round, r) => `
+      <div class="round"><h4>${names(r, rounds.length)}</h4><div class="round-body">${round.map(m => stdMatch(t, m)).join('')}</div></div>`).join('')}</div>`;
+  }
+
+  function tabBracket(t) {
+    if (!t.bracket) return empty(t.pools ? 'Il tabellone si genera quando tutte le partite dei gironi sono concluse.' : 'Tabellone non ancora generato.', 'tournament');
+    const cm = Logic.computeMain(t);
+    if (cm.type === 'single') {
+      return bracketColumns(t, cm.rounds, Logic.roundName)
+        + (cm.third ? `<h3>Finale 3°/4° posto</h3>${stdMatch(t, cm.third)}` : '')
+        + (cm.champion ? `<div class="champion">${icon('trophy')} Vincitore: <strong>${entryLabel(t, cm.champion)}</strong></div>` : '');
+    }
+    return `<h3>Tabellone vincenti</h3>${bracketColumns(t, cm.wb, Logic.roundName)}
+      <h3>Tabellone perdenti</h3>${bracketColumns(t, cm.lb, r => `Turno ${r + 1}`)}
+      <h3>Finalissima</h3>${stdMatch(t, cm.gf)}
+      ${cm.champion ? `<div class="champion">${icon('trophy')} Vincitore: <strong>${entryLabel(t, cm.champion)}</strong></div>` : ''}`;
+  }
+
+  function tabRounds(t) {
+    const ms = Logic.americanaMatches(t);
+    const pname = id => esc(userName(t.entries.find(e => e.id === id).p1));
+    return t.americana.rounds.map((rd, r) => `
+      <section class="card"><h3>Turno ${r + 1}</h3>
+        ${ms.filter(m => m.round === r).map((m, i) => {
+          const names = [m.a.map(pname).join(' + '), m.b.map(pname).join(' + ')];
+          names.ok = true;
+          return matchRow(t, m, names, `Campo ${i + 1}`);
+        }).join('')}
+        ${rd.rest.length ? `<p class="muted small">${icon('coffee')} Riposano: ${rd.rest.map(pname).join(', ')}</p>` : ''}
+      </section>`).join('');
+  }
+
+  function tabFinal(t) {
+    const pl = Logic.placements(t);
+    if (!pl) return empty('La classifica finale sarà disponibile quando tutte le partite saranno concluse.', 'hourglass');
+    const rows = Object.entries(pl).sort((a, b) => a[1] - b[1]);
+    const individual = t.formato === 'americana';
+    return `<div class="table-wrap"><table class="standings">
+      <thead><tr><th>Pos.</th><th>${individual ? 'Giocatore' : 'Squadra'}</th><th>Punti ranking${Number(t.coefficiente) !== 1 ? ` (×${t.coefficiente})` : ''}</th></tr></thead>
+      <tbody>${rows.map(([id, place]) => `<tr class="${place <= 3 ? 'medal m' + place : ''}"><td>${place}°</td>
+        <td class="name">${individual ? esc(userName(t.entries.find(e => e.id === id).p1)) : entryLabel(t, id)}</td><td>${Logic.entryPoints(S(), t, place)}</td></tr>`).join('')}</tbody>
+    </table></div>
+    ${t.closed ? '' : '<p class="muted small">I punti entrano nel ranking quando l’amministratore conclude il torneo.</p>'}`;
+  }
+
+  // Tutte le partite del torneo (per la finestra del risultato).
+  function findMatch(t, key) {
+    if (t.americana) return Logic.americanaMatches(t).find(m => m.key === key);
+    const out = [];
+    if (t.pools) t.pools.forEach((_, pi) => out.push(...Logic.poolMatches(t, pi)));
+    const cm = Logic.computeMain(t);
+    if (cm && cm.type === 'single') { out.push(...cm.rounds.flat()); if (cm.third) out.push(cm.third); }
+    if (cm && cm.type === 'double') out.push(...cm.wb.flat(), ...cm.lb.flat(), cm.gf);
+    return out.find(m => m.key === key);
+  }
+
+  function resultDialog(t, key) {
+    const m = findMatch(t, key);
+    if (!m) return;
+    const amer = !!t.americana;
+    const pname = id => esc(userName(t.entries.find(e => e.id === id).p1));
+    const names = amer ? [m.a.map(pname).join(' + '), m.b.map(pname).join(' + ')] : [entryLabel(t, m.a), entryLabel(t, m.b)];
+    const res = t.results[key] || {};
+    const nSets = Number(t.config.sets) === 3 ? 3 : 1;
+    const sets = res.sets || [];
+    openDialog(`
+      <form data-form="result">
+        <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="key" value="${key}">
+        <h2>Risultato</h2>
+        <p class="muted small">${Number(t.config.sets) === 3 ? '2 set su 3' : 'Set unico'} ai ${t.config.punti} punti, 2 punti di scarto.</p>
+        <div class="score-grid">
+          <span></span><strong>${names[0]}</strong><strong>${names[1]}</strong>
+          ${Array.from({ length: nSets }, (_, i) => `<span class="muted">Set ${i + 1}${i === 2 ? ` (ai ${t.config.puntiDecisivo})` : ''}</span>
+            <input type="number" inputmode="numeric" min="0" max="99" name="a${i}" value="${sets[i] ? sets[i][0] : ''}" aria-label="Set ${i + 1} ${names[0]}">
+            <input type="number" inputmode="numeric" min="0" max="99" name="b${i}" value="${sets[i] ? sets[i][1] : ''}" aria-label="Set ${i + 1} ${names[1]}">`).join('')}
+        </div>
+        ${amer ? '' : `<label>Ritiro / forfait
+          <select name="forfeit"><option value="">Nessuno</option><option value="a" ${res.forfeit === 'a' ? 'selected' : ''}>Si ritira ${names[0].replace(/<[^>]+>/g, '')}</option><option value="b" ${res.forfeit === 'b' ? 'selected' : ''}>Si ritira ${names[1].replace(/<[^>]+>/g, '')}</option></select></label>`}
+        <p class="form-error" hidden></p>
+        <div class="actions">
+          ${t.results[key] ? '<button type="button" class="btn danger" data-action="result-clear">Cancella risultato</button>' : ''}
+          <button type="button" class="btn" data-action="close-dialog">Annulla</button>
+          <button class="btn primary">Salva</button>
+        </div>
+      </form>`);
+  }
+
+  function tourForm(t) {
+    const s = S(), c = t ? t.config : Logic.defaultConfig(), drawn = t && t.seeds;
+    const opt = (obj, val) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${v}</option>`).join('');
+    const pts = val => Logic.POINTS.map(p => `<option ${p == val ? 'selected' : ''}>${p}</option>`).join('');
+    const fmt = t ? t.formato : 'gironi_ko';
+    openDialog(`
+      <form data-form="tour" class="tour-form" data-formato="${fmt}">
+        <input type="hidden" name="id" value="${t ? t.id : ''}">
+        <h2>${t ? 'Modifica torneo' : 'Nuovo torneo'}</h2>
+        <label>Nome<input name="nome" required value="${esc(t ? t.nome : '')}"></label>
+        <div class="row">
+          <label>Data<input type="date" name="data" required value="${t ? t.data : ''}"></label>
+          <label>Luogo<input name="luogo" value="${esc(t ? t.luogo : s.settings.nome)}"></label>
+        </div>
+        <div class="row">
+          <label>Tipologia (punti ranking)<select name="categoriaId"><option value="">— nessuna —</option>${s.categories.map(x => `<option value="${x.id}" ${t && t.categoriaId === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
+          <label>Coefficiente<input type="number" step="0.1" min="0" name="coefficiente" value="${t ? t.coefficiente : 1}"></label>
+        </div>
+        <div class="row">
+          <label>Disciplina<select name="disciplina">${opt(DISCIPLINE, t ? t.disciplina : 'doppio')}</select></label>
+          <label>Categoria<select name="genere">${opt(GENERI, t ? t.genere : 'open')}</select></label>
+        </div>
+        <label>Formula<select name="formato" ${drawn ? 'disabled' : ''}>${Object.entries(Logic.FORMATS).map(([k, v]) => `<option value="${k}" ${k === fmt ? 'selected' : ''}>${v}${Logic.SOON.includes(k) ? ' (in arrivo)' : ''}</option>`).join('')}</select></label>
+        ${drawn ? '<p class="muted small">La formula non si può cambiare dopo il sorteggio.</p>' : ''}
+        <fieldset><legend>Punteggio</legend>
+          <div class="row">
+            <label>Set<select name="sets"><option value="1" ${c.sets != 3 ? 'selected' : ''}>1 set</option><option value="3" ${c.sets == 3 ? 'selected' : ''}>2 set su 3</option></select></label>
+            <label>Punti per set<select name="punti">${pts(c.punti)}</select></label>
+            <label data-show-sets>Terzo set ai<select name="puntiDecisivo">${pts(c.puntiDecisivo)}</select></label>
+          </div>
+        </fieldset>
+        <fieldset data-show="gironi_ko"><legend>Gironi</legend>
+          <div class="row">
+            <label>Squadre per girone<input type="number" min="2" max="12" name="poolSize" value="${c.poolSize}"></label>
+            <label>Qualificate per girone<input type="number" min="1" max="8" name="qualify" value="${c.qualify}"></label>
+          </div>
+          <label>Formula dei gironi (modificabile poi girone per girone)<select name="poolType">${opt(Logic.POOL_TYPES, c.poolType)}</select></label>
+          <p class="muted small">Se gli iscritti non sono un multiplo esatto, i gironi saranno “zoppi” (es. 4-3-3) e nei gironi dispari una squadra riposa a ogni turno. La formula FIVB vale per gironi da 3 o 4.</p>
+        </fieldset>
+        <label class="check" data-show="gironi_ko,eliminazione"><input type="checkbox" name="thirdPlace" ${c.thirdPlace ? 'checked' : ''}> Finale 3°/4° posto</label>
+        <fieldset data-show="americana"><legend>Americana</legend>
+          <div class="row">
+            <label>Turni<input type="number" min="1" max="30" name="turni" value="${c.turni}"></label>
+            <label>Campi disponibili (0 = senza limite)<input type="number" min="0" max="30" name="campi" value="${c.campi}"></label>
+          </div>
+          <label>Classifica per<select name="criterio"><option value="punti" ${c.criterio !== 'vittorie' ? 'selected' : ''}>Punti fatti</option><option value="vittorie" ${c.criterio === 'vittorie' ? 'selected' : ''}>Vittorie</option></select></label>
+          <p class="muted small">Iscrizione individuale: a ogni turno le coppie cambiano, evitando di ripetere compagni e avversari. Chi è in più riposa, a rotazione.</p>
+        </fieldset>
+        <div class="row">
+          <label>Numero massimo iscritti (0 = nessun limite)<input type="number" min="0" name="maxIscritti" value="${t ? t.maxIscritti || 0 : 0}"></label>
+          <label class="check"><input type="checkbox" name="iscrizioniAperte" ${!t || t.iscrizioniAperte ? 'checked' : ''}> Iscrizioni online aperte</label>
+        </div>
+        <label>Descrizione / regolamento<textarea name="descrizione" rows="3">${esc(t ? t.descrizione : '')}</textarea></label>
+        <p class="form-error" hidden></p>
+        <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button></div>
+      </form>`);
+    syncTourForm();
+  }
+
+  function syncTourForm() {
+    const f = $dialog.querySelector('form.tour-form');
+    if (!f) return;
+    const fmt = f.elements.formato.value;
+    f.querySelectorAll('[data-show]').forEach(el => { el.hidden = !el.dataset.show.split(',').includes(fmt); });
+    f.querySelector('[data-show-sets]').hidden = f.elements.sets.value !== '3';
+    f.elements.disciplina.disabled = fmt === 'americana';
+    if (fmt === 'americana') f.elements.disciplina.value = 'doppio';
+  }
+
+  function playerOptions(filter, selected) {
+    return S().users.filter(filter || (() => true)).sort((a, b) => (a.cognome + a.nome).localeCompare(b.cognome + b.nome))
+      .map(u => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.cognome + ' ' + u.nome)}</option>`).join('');
+  }
+
+  function entryDialog(t, entry) {
+    const inT = new Set(t.entries.filter(e => e !== entry).flatMap(Logic.entryPlayers));
+    const free = u => !inT.has(u.id);
+    const doubles = t.disciplina === 'doppio' && t.formato !== 'americana';
+    const u = me(), self = !isAdmin();
+    openDialog(`
+      <form data-form="entry">
+        <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="eid" value="${entry ? entry.id : ''}">
+        <h2>${self ? 'Iscrizione' : entry ? 'Modifica iscrizione' : 'Aggiungi iscritto'} · ${esc(t.nome)}</h2>
+        ${self ? `<p>Giocatore: <strong>${esc(userName(u.id))}</strong></p><input type="hidden" name="p1" value="${u.id}">`
+        : `<label>Giocatore<select name="p1" required><option value="">—</option>${playerOptions(free, entry && entry.p1)}</select></label>`}
+        ${doubles ? `<label>Compagno/a<select name="p2"><option value="">Da definire (cerco compagno)</option>${playerOptions(x => free(x) && (!self || x.id !== u.id), entry && entry.p2)}</select></label>
+          <p class="muted small">Il compagno deve essere registrato nell’app. Se non lo trovi, lascia “da definire”: l’organizzazione completerà la coppia.</p>` : ''}
+        <p class="form-error" hidden></p>
+        <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">${self ? 'Conferma iscrizione' : 'Salva'}</button></div>
+      </form>`);
+  }
+
+  // ---------- classifiche ----------
+
+  function viewRanking() {
+    const s = S(), f = ui.rank;
+    const list = Logic.ranking(s, f);
+    const sel = (name, obj, val, all) => `<label>${name}<select data-change="rank" data-key="${all}">
+      <option value="">Tutte</option>${Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+    return `
+      <h1>Classifiche</h1>
+      <p class="muted">Punti per piazzamento secondo la tabella della tipologia di torneo × coefficiente. Nel doppio ogni giocatore riceve i punti della coppia.</p>
+      <div class="filters">
+        ${sel('Tipologia', Object.fromEntries(s.categories.map(c => [c.id, c.nome])), f.categoriaId, 'categoriaId')}
+        ${sel('Disciplina', DISCIPLINE, f.disciplina, 'disciplina')}
+        ${sel('Giocatori', { M: 'Uomini', F: 'Donne' }, f.sesso, 'sesso')}
+      </div>
+      ${list.length ? `<div class="table-wrap"><table class="standings ranking">
+        <thead><tr><th>#</th><th>Giocatore</th><th>Punti</th><th>Tornei</th><th>Miglior piazz.</th></tr></thead>
+        <tbody>${list.map((r, i) => `<tr class="${i < 3 ? 'medal m' + (i + 1) : ''}"><td>${i + 1}</td>
+          <td class="name"><button class="link" data-action="player" data-id="${r.id}">${esc(userName(r.id))}</button></td>
+          <td><strong>${r.total}</strong></td><td>${r.events}</td><td>${r.best}°</td></tr>`).join('')}</tbody>
+      </table></div>` : empty('Nessun punto assegnato: la classifica si popola quando si concludono i tornei.', 'chart-bar')}`;
+  }
+
+  function playerDialog(id) {
+    const u = S().users.find(x => x.id === id);
+    if (!u) return;
+    const h = Logic.playerHistory(S(), id);
+    openDialog(`
+      <h2>${esc(u.nome + ' ' + u.cognome)}</h2>
+      <p class="muted">${u.livello ? 'Livello ' + esc(u.livello) : ''}</p>
+      ${h.length ? `<div class="table-wrap"><table class="standings"><thead><tr><th>Torneo</th><th>Data</th><th>Pos.</th><th>Punti</th></tr></thead>
+        <tbody>${h.map(x => `<tr><td class="name"><a href="#/tornei/${x.t.id}" data-action="close-dialog">${esc(x.t.nome)}</a></td><td>${fmtDate(x.t.data)}</td><td>${x.place}°</td><td>${x.pts}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted">Nessun torneo concluso.</p>'}
+      <div class="actions"><button type="button" class="btn" data-action="close-dialog">Chiudi</button></div>`);
+  }
+
+  // ---------- corsi ----------
+
+  function viewCourses() {
+    const list = S().courses.slice().sort((a, b) => (b.promo - a.promo) || (a.inizio || '').localeCompare(b.inizio || ''));
+    const cur = list.filter(c => (c.fine || c.inizio) >= todayKey()), past = list.filter(c => (c.fine || c.inizio) < todayKey());
+    return `
+      ${sectionHead('<span class="h1">Corsi e lezioni</span>', isAdmin() ? `<button class="btn primary" data-action="course-new">${icon('plus')} Nuovo</button>` : '')}
+      ${me() ? '' : `<div class="notice">${icon('info-circle')} <span>Per iscriverti <a href="#/profilo">accedi o registrati</a>.</span></div>`}
+      ${cur.length ? `<div class="grid">${cur.map(c => courseCard(c, true)).join('')}</div>` : empty('Nessun corso in programma.', 'school')}
+      ${past.length && isAdmin() ? `<section>${sectionHead('Conclusi')}<div class="grid">${past.map(c => courseCard(c, true)).join('')}</div></section>` : ''}`;
+  }
+
+  function courseForm(c) {
+    const v = c || { tipo: 'corso', posti: 8, prezzo: 0, promo: false };
+    openDialog(`
+      <form data-form="course">
+        <input type="hidden" name="id" value="${c ? c.id : ''}">
+        <h2>${c ? 'Modifica' : 'Nuovo corso / lezione'}</h2>
+        <div class="row">
+          <label>Tipo<select name="tipo">${[['corso', 'Corso'], ['lezione', 'Lezione'], ['clinic', 'Clinic']].map(([k, l]) => `<option value="${k}" ${v.tipo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Livello<input name="livello" value="${esc(v.livello)}" placeholder="Principiante, Intermedio…"></label>
+        </div>
+        <label>Titolo<input name="titolo" required value="${esc(v.titolo)}"></label>
+        <label>Descrizione<textarea name="descrizione" rows="3">${esc(v.descrizione)}</textarea></label>
+        <div class="row">
+          <label>Inizio<input type="date" name="inizio" required value="${v.inizio || ''}"></label>
+          <label>Fine<input type="date" name="fine" value="${v.fine || ''}"></label>
+        </div>
+        <div class="row">
+          <label>Giorni e orario<input name="orario" value="${esc(v.orario)}" placeholder="Mar e Gio 19:00–20:00"></label>
+          <label>Istruttore<input name="istruttore" value="${esc(v.istruttore)}"></label>
+        </div>
+        <div class="row">
+          <label>Posti<input type="number" min="1" name="posti" value="${v.posti}"></label>
+          <label>Prezzo (€)<input type="number" min="0" step="0.5" name="prezzo" value="${v.prezzo}"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="promo" ${v.promo ? 'checked' : ''}> In evidenza (promosso in home)</label>
+        <div class="actions">
+          ${c ? `<button type="button" class="btn danger" data-action="course-delete" data-id="${c.id}">Elimina</button>` : ''}
+          <button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button>
+        </div>
+      </form>`);
+  }
+
+  // ---------- profilo e accesso ----------
+
+  function viewProfile() {
+    const u = me();
+    if (!u) return viewAuth();
+    const s = S();
+    const bookings = myBookings(u);
+    const courses = s.courses.filter(c => c.iscritti.includes(u.id));
+    const tours = s.tournaments.filter(t => t.entries.some(e => e.p1 === u.id || e.p2 === u.id));
+    const lv = LIVELLI.map(l => `<option value="${l}" ${l === u.livello ? 'selected' : ''}>${l || '—'}</option>`).join('');
+    return `
+      <h1>Ciao ${esc(u.nome)}</h1>
+      <p class="muted">${esc(u.email)}${u.role === 'admin' ? ' · <span class="badge live">amministratore</span>' : ''}</p>
+      <div class="grid two">
+        <section class="card">
+          <h2>${icon('calendar-event')} Le mie prenotazioni</h2>
+          ${bookings.length ? `<div class="list">${bookings.map(bookingItem).join('')}</div>` : '<p class="muted">Nessuna prenotazione in programma. <a href="#/prenota">Prenota ora</a></p>'}
+        </section>
+        <section class="card">
+          <h2>${icon('school')} I miei corsi</h2>
+          ${courses.length ? `<ul class="plain">${courses.map(c => `<li><strong>${esc(c.titolo)}</strong><br><span class="muted small">${fmtDate(c.inizio)} · ${esc(c.orario || '')}</span></li>`).join('')}</ul>` : '<p class="muted">Nessuna iscrizione. <a href="#/corsi">Scopri i corsi</a></p>'}
+        </section>
+        <section class="card">
+          <h2>${icon('trophy')} I miei tornei</h2>
+          ${tours.length ? `<ul class="plain">${tours.map(t => `<li><a href="#/tornei/${t.id}">${esc(t.nome)}</a> ${statusBadge(t)}</li>`).join('')}</ul>` : '<p class="muted">Nessun torneo. <a href="#/tornei">Vedi i tornei</a></p>'}
+        </section>
+        <section class="card">
+          <h2>${icon('user')} I miei dati</h2>
+          <form data-form="profile">
+            <div class="row"><label>Nome<input name="nome" required value="${esc(u.nome)}"></label><label>Cognome<input name="cognome" required value="${esc(u.cognome)}"></label></div>
+            <div class="row"><label>Telefono<input name="tel" type="tel" value="${esc(u.tel)}"></label>
+              <label>Sesso<select name="sesso"><option value="">—</option><option value="M" ${u.sesso === 'M' ? 'selected' : ''}>Uomo</option><option value="F" ${u.sesso === 'F' ? 'selected' : ''}>Donna</option></select></label>
+              <label>Livello<select name="livello">${lv}</select></label></div>
+            <div class="actions"><button class="btn primary">Salva</button></div>
+          </form>
+          <div class="actions">
+            <button class="btn" data-action="theme">${icon('palette')} Stile grafico</button>
+            <button class="btn danger" data-action="logout">${icon('logout')} Esci</button>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  function viewAuth() {
+    const tab = ui.authTab;
+    return `
+      <div class="auth">
+        <h1>${tab === 'login' ? 'Accedi' : 'Crea il tuo account'}</h1>
+        <nav class="tabs"><button class="${tab === 'login' ? 'on' : ''}" data-action="auth-tab" data-tab="login">Accedi</button><button class="${tab === 'register' ? 'on' : ''}" data-action="auth-tab" data-tab="register">Registrati</button></nav>
+        <section class="card">
+        ${tab === 'login' ? `
+          <form data-form="login">
+            <label>Email<input type="email" name="email" required autocomplete="username"></label>
+            <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+            <p class="form-error" hidden></p>
+            <button class="btn primary big wide">Accedi</button>
+          </form>` : `
+          <form data-form="register">
+            <div class="row"><label>Nome<input name="nome" required autocomplete="given-name"></label><label>Cognome<input name="cognome" required autocomplete="family-name"></label></div>
+            <label>Email<input type="email" name="email" required autocomplete="email"></label>
+            <label>Password (almeno 6 caratteri)<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+            <div class="row"><label>Telefono<input type="tel" name="tel" autocomplete="tel"></label>
+              <label>Sesso<select name="sesso"><option value="">—</option><option value="M">Uomo</option><option value="F">Donna</option></select></label>
+              <label>Livello<select name="livello">${LIVELLI.map(l => `<option>${l}</option>`).join('')}</select></label></div>
+            <label class="check"><input type="checkbox" required> Accetto il trattamento dei dati per la gestione di prenotazioni, tornei e corsi.</label>
+            <p class="form-error" hidden></p>
+            <button class="btn primary big wide">Registrati</button>
+          </form>`}
+        </section>
+        <p class="muted small">${icon('flask')} Versione di prova: gli account sono salvati solo su questo dispositivo. Con i dati di esempio: <code>admin@demo.it</code> / <code>admin123</code> oppure <code>giocatore@demo.it</code> / <code>demo123</code>.</p>
+      </div>`;
+  }
+
+  // ---------- amministrazione ----------
+
+  function viewAdmin() {
+    if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
+    const s = S(), st = s.settings;
+    const rowsText = rows => rows.map(([p, v]) => `${p}=${v}`).join('\n');
+    const users = s.users.slice().sort((a, b) => (a.cognome + a.nome).localeCompare(b.cognome + b.nome));
+    return `
+      <h1>Amministrazione</h1>
+      <div class="grid two">
+        <section class="card">
+          <h2>${icon('building')} Circolo e prenotazioni</h2>
+          <form data-form="settings">
+            <label>Nome del circolo<input name="nome" value="${esc(st.nome)}"></label>
+            <div class="row"><label>Apertura<input type="time" name="apertura" value="${st.apertura}"></label><label>Chiusura<input type="time" name="chiusura" value="${st.chiusura}"></label></div>
+            <div class="row">
+              <label>Durata slot<select name="slotMin">${[30, 45, 60, 90, 120].map(m => `<option value="${m}" ${m == st.slotMin ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
+              <label>Max prenotazioni/giorno<input type="number" min="1" name="maxGiorno" value="${st.maxGiorno}"></label>
+              <label>Giorni di anticipo<input type="number" min="1" name="giorniAnticipo" value="${st.giorniAnticipo}"></label>
+            </div>
+            <label>Avviso in home<textarea name="avviso" rows="2">${esc(st.avviso)}</textarea></label>
+            <div class="actions"><button class="btn primary">Salva</button></div>
+          </form>
+        </section>
+        <section class="card">
+          <h2>${icon('layout-grid')} Campi</h2>
+          <div class="list">${s.courts.map(c => `<div class="list-item"><input value="${esc(c.nome)}" data-change="court-name" data-id="${c.id}" aria-label="Nome campo">
+            <button class="btn small danger" data-action="court-delete" data-id="${c.id}" aria-label="Elimina">${icon('trash')}</button></div>`).join('')}</div>
+          <div class="actions"><button class="btn" data-action="court-add">${icon('plus')} Aggiungi campo</button></div>
+          <p class="muted small">Per bloccare un campo (manutenzione, lezioni, eventi) apri la pagina Prenota e tocca uno slot libero.</p>
+        </section>
+        <section class="card">
+          <h2>${icon('list-numbers')} Tipologie di torneo e punti</h2>
+          <p class="muted small">Una riga per posizione: <code>posizione=punti</code>. Ogni riga vale fino alla successiva (es. <code>5=40</code> e poi <code>9=20</code>: dal 5° all’8° posto 40 punti).</p>
+          ${s.categories.map(c => `<form data-form="category" class="category"><input type="hidden" name="id" value="${c.id}">
+            <label>Nome<input name="nome" value="${esc(c.nome)}"></label>
+            <label>Punti<textarea name="rows" rows="4">${rowsText(c.rows)}</textarea></label>
+            <div class="actions"><button type="button" class="btn small danger" data-action="category-delete" data-id="${c.id}">Elimina</button><button class="btn small primary">Salva</button></div></form>`).join('')}
+          <div class="actions"><button class="btn" data-action="category-add">${icon('plus')} Aggiungi tipologia</button></div>
+        </section>
+        <section class="card">
+          <h2>${icon('users')} Utenti e giocatori (${users.length})</h2>
+          <div class="table-wrap"><table class="standings"><thead><tr><th>Nome</th><th>Account</th><th>Ruolo</th><th></th></tr></thead>
+            <tbody>${users.map(u => `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}${u.livello ? ` <span class="muted small">${esc(u.livello)}</span>` : ''}</td>
+              <td class="small">${u.email ? esc(u.email) : '<span class="muted">senza account</span>'}</td>
+              <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id ? 'disabled' : ''}><option value="user">Utente</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
+              <td>${u.id !== me().id ? `<button class="link danger" data-action="user-delete" data-id="${u.id}">elimina</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+          <form data-form="player-add" class="inline-form">
+            <input name="nome" placeholder="Nome" required><input name="cognome" placeholder="Cognome" required>
+            <select name="sesso"><option value="">Sesso</option><option value="M">Uomo</option><option value="F">Donna</option></select>
+            <button class="btn">${icon('user-plus')} Aggiungi giocatore</button>
+          </form>
+          <p class="muted small">I giocatori senza account possono essere inseriti nei tornei dall’organizzazione.</p>
+        </section>
+        <section class="card">
+          <h2>${icon('database')} Dati</h2>
+          <p class="muted small">Bozza: i dati sono salvati in questo browser. Con Firebase saranno condivisi online tra tutti i dispositivi.</p>
+          <div class="actions wrap">
+            <button class="btn" data-action="demo">${icon('flask')} Carica dati di esempio</button>
+            <button class="btn" data-action="export">${icon('download')} Esporta backup</button>
+            <label class="btn">${icon('upload')} Importa backup<input type="file" accept="application/json" data-change="import" hidden></label>
+            <button class="btn danger" data-action="wipe">${icon('trash')} Azzera tutto</button>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  // ---------- rendering ----------
+
+  const VIEWS = { '': viewHome, prenota: viewBook, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+
+  function render() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/');
+    const page = parts[0] || '';
+    let html;
+    if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
+    else html = (VIEWS[page] || viewHome)();
+    $app.innerHTML = html;
+    document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
+    document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin(); });
+    const u = me();
+    const who = document.getElementById('who');
+    who.innerHTML = u ? `<span class="avatar">${esc((u.nome[0] || '') + (u.cognome[0] || ''))}</span><span class="lbl">${esc(u.nome)}</span>` : `${icon('login-2')}<span class="lbl">Accedi</span>`;
+    document.getElementById('clubName').textContent = S().settings.nome;
+    document.title = S().settings.nome;
+  }
+
+  function goProfileForLogin(msg) {
+    ui.authTab = 'login';
+    toast(msg || 'Accedi per continuare.');
+    location.hash = '#/profilo';
+  }
+
+  function tourById(id) { return S().tournaments.find(t => t.id === id); }
+
+  // ---------- azioni ----------
+
+  const actions = {
+    'close-dialog': closeDialog,
+    theme: themeDialog,
+    'set-theme': d => {
+      applyTheme(d.theme);
+      const u = me();
+      if (u) { u.tema = d.theme; Store.save(); }
+      themeDialog();
+    },
+    logout: () => { Store.logout(); toast('Sei uscito.'); location.hash = '#/'; render(); },
+    'auth-tab': d => { ui.authTab = d.tab; render(); },
+
+    day: d => { ui.date = addDays(ui.date, Number(d.delta)); render(); },
+    book: d => {
+      const u = me(), s = S();
+      if (!u) return goProfileForLogin('Accedi o registrati per prenotare.');
+      if (isAdmin()) {
+        openDialog(`
+          <form data-form="admin-book"><input type="hidden" name="court" value="${d.court}"><input type="hidden" name="start" value="${d.start}">
+            <h2>${esc(courtName(d.court))} · ${fmtDate(ui.date)} ${d.start}</h2>
+            <label>Prenota per<select name="user"><option value="${u.id}">Me stesso</option>${playerOptions(x => x.id !== u.id)}</select></label>
+            <label>Oppure blocca lo slot con motivo<input name="blocked" placeholder="Es. manutenzione, lezione, evento"></label>
+            <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Conferma</button></div>
+          </form>`);
+        return;
+      }
+      const mineToday = s.bookings.filter(b => b.userId === u.id && b.date === ui.date).length;
+      if (mineToday >= Number(s.settings.maxGiorno)) return toast(`Hai già ${mineToday} prenotazioni in questo giorno (massimo ${s.settings.maxGiorno}).`, 'err');
+      if (!confirm(`Prenotare ${courtName(d.court)} ${fmtDate(ui.date)} dalle ${d.start} alle ${endOf(d.start)}?`)) return;
+      book(d.court, d.start, u.id);
+    },
+    'booking-cancel': d => {
+      const s = S(), b = s.bookings.find(x => x.id === d.id);
+      if (!b) return;
+      if (!confirm(b.blocked ? 'Sbloccare lo slot?' : 'Annullare la prenotazione?')) return;
+      s.bookings = s.bookings.filter(x => x.id !== d.id);
+      save();
+      toast(b.blocked ? 'Slot sbloccato.' : 'Prenotazione annullata.');
+    },
+
+    'tour-tab': d => { ui.tab[d.id] = d.tab; render(); },
+    'tour-new': () => tourForm(null),
+    'tour-edit': d => tourForm(tourById(d.id)),
+    'tour-toggle-reg': d => { const t = tourById(d.id); t.iscrizioniAperte = !t.iscrizioniAperte; save(); },
+    'tour-join': d => {
+      const t = tourById(d.id);
+      if (t.disciplina === 'doppio' && t.formato !== 'americana') return entryDialog(t, null);
+      t.entries.push({ id: Store.uid('e'), p1: me().id, p2: null });
+      save();
+      toast('Iscrizione confermata!', 'ok');
+    },
+    'tour-leave': d => {
+      const t = tourById(d.id), u = me();
+      if (!confirm('Ritirare l’iscrizione? Nel doppio viene ritirata l’intera coppia.')) return;
+      t.entries = t.entries.filter(e => e.p1 !== u.id && e.p2 !== u.id);
+      save();
+    },
+    'entry-add': d => entryDialog(tourById(d.id), null),
+    'entry-edit': d => { const t = tourById(d.id); entryDialog(t, t.entries.find(e => e.id === d.entry)); },
+    'entry-remove': d => {
+      const t = tourById(d.id);
+      if (!confirm('Rimuovere questa iscrizione?')) return;
+      t.entries = t.entries.filter(e => e.id !== d.entry);
+      save();
+    },
+    'tour-draw': d => {
+      const t = tourById(d.id);
+      const err = Logic.drawCheck(t, t.entries.length);
+      if (err) return toast(err, 'err');
+      if (t.disciplina === 'doppio' && t.formato !== 'americana' && t.entries.some(e => !e.p2)) return toast('Ci sono coppie senza compagno: completale o rimuovile.', 'err');
+      if (!confirm('Chiudere le iscrizioni ed eseguire il sorteggio?')) return;
+      const rank = Logic.rankMap(S(), t);
+      const pts = e => Logic.entryPlayers(e).reduce((s, id) => s + (rank[id] || 0), 0);
+      const idx = new Map(t.entries.map((e, i) => [e.id, i]));
+      const ids = t.entries.slice().sort((a, b) => pts(b) - pts(a) || idx.get(a.id) - idx.get(b.id)).map(e => e.id);
+      t.iscrizioniAperte = false;
+      Logic.startDraw(t, ids);
+      ui.tab[t.id] = null;
+      save();
+      toast('Sorteggio eseguito.', 'ok');
+    },
+    'tour-undraw': d => {
+      if (!confirm('Annullare il sorteggio? Verranno cancellati gironi, tabellone e tutti i risultati.')) return;
+      Logic.resetDraw(tourById(d.id));
+      save();
+    },
+    'tour-bracket': d => {
+      const t = tourById(d.id);
+      if (t.bracket && !confirm('Rigenerare il tabellone? I risultati della fase finale verranno cancellati.')) return;
+      Logic.resetBracket(t);
+      Logic.generateBracket(t);
+      ui.tab[t.id] = 'tabellone';
+      save();
+    },
+    'tour-close': d => {
+      if (!confirm('Concludere il torneo? I punti verranno assegnati alla classifica.')) return;
+      tourById(d.id).closed = true;
+      ui.tab[d.id] = 'finale';
+      save();
+      toast('Torneo concluso: classifica aggiornata.', 'ok');
+    },
+    'tour-reopen': d => { tourById(d.id).closed = false; save(); },
+    'tour-delete': d => {
+      if (!confirm('Eliminare definitivamente il torneo?')) return;
+      S().tournaments = S().tournaments.filter(t => t.id !== d.id);
+      location.hash = '#/tornei';
+      save();
+    },
+    result: (d, el) => {
+      const id = location.hash.split('/')[2];
+      resultDialog(tourById(id), d.key);
+    },
+    'result-clear': () => {
+      const f = $dialog.querySelector('form');
+      const t = tourById(f.elements.tid.value);
+      delete t.results[f.elements.key.value];
+      closeDialog();
+      save();
+    },
+    player: d => playerDialog(d.id),
+
+    'course-new': () => courseForm(null),
+    'course-edit': d => courseForm(S().courses.find(c => c.id === d.id)),
+    'course-delete': d => {
+      if (!confirm('Eliminare il corso e le relative iscrizioni?')) return;
+      S().courses = S().courses.filter(c => c.id !== d.id);
+      closeDialog();
+      save();
+    },
+    'course-join': d => {
+      const u = me();
+      if (!u) return goProfileForLogin('Accedi o registrati per iscriverti.');
+      const c = S().courses.find(x => x.id === d.id);
+      if (c.iscritti.length >= c.posti) return toast('Posti esauriti.', 'err');
+      c.iscritti.push(u.id);
+      save();
+      toast('Iscrizione confermata!', 'ok');
+    },
+    'course-leave': d => {
+      if (!confirm('Annullare l’iscrizione?')) return;
+      const c = S().courses.find(x => x.id === d.id);
+      c.iscritti = c.iscritti.filter(id => id !== me().id);
+      save();
+    },
+    'course-kick': d => {
+      const c = S().courses.find(x => x.id === d.id);
+      c.iscritti = c.iscritti.filter(id => id !== d.user);
+      save();
+    },
+
+    'court-add': () => { S().courts.push({ id: Store.uid('c'), nome: 'Campo ' + (S().courts.length + 1) }); save(); },
+    'court-delete': d => {
+      if (!confirm('Eliminare il campo? Le sue prenotazioni verranno cancellate.')) return;
+      S().courts = S().courts.filter(c => c.id !== d.id);
+      S().bookings = S().bookings.filter(b => b.courtId !== d.id);
+      save();
+    },
+    'category-add': () => { S().categories.push({ id: Store.uid('cat'), nome: 'Nuova tipologia', rows: [[1, 100], [2, 80], [3, 60], [5, 40], [9, 20]] }); save(); },
+    'category-delete': d => {
+      if (!confirm('Eliminare la tipologia? I tornei collegati non daranno più punti.')) return;
+      S().categories = S().categories.filter(c => c.id !== d.id);
+      save();
+    },
+    'user-delete': d => {
+      const s = S();
+      if (s.tournaments.some(t => t.entries.some(e => e.p1 === d.id || e.p2 === d.id))) return toast('Il giocatore è iscritto a dei tornei: non si può eliminare.', 'err');
+      if (!confirm(`Eliminare ${userName(d.id)}? Verranno cancellate anche prenotazioni e iscrizioni ai corsi.`)) return;
+      s.users = s.users.filter(u => u.id !== d.id);
+      s.bookings = s.bookings.filter(b => b.userId !== d.id);
+      s.courses.forEach(c => { c.iscritti = c.iscritti.filter(id => id !== d.id); });
+      save();
+    },
+    demo: async () => {
+      if (S().users.length && !confirm('Sostituire tutti i dati con quelli di esempio?')) return;
+      Store.replace(await Demo.build());
+      Store.logout();
+      await Store.login('admin@demo.it', 'admin123');
+      toast('Dati di esempio caricati. Sei entrato come admin@demo.it', 'ok');
+      location.hash = '#/';
+      render();
+    },
+    export: () => {
+      const blob = new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `pickleball-backup-${todayKey()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+    wipe: () => {
+      if (!confirm('Cancellare TUTTI i dati di questo dispositivo?')) return;
+      Store.replace(Store.empty());
+      Store.logout();
+      location.hash = '#/';
+      render();
+    }
+  };
+
+  const changes = {
+    'book-date': el => { if (el.value) { ui.date = el.value; render(); } },
+    rank: el => { ui.rank[el.dataset.key] = el.value; render(); },
+    'pool-type': el => {
+      const t = tourById(el.dataset.id);
+      if (!confirm('Cambiare la formula del girone? I suoi risultati verranno cancellati (e il tabellone, se generato).')) { render(); return; }
+      Logic.setPoolType(t, Number(el.dataset.pool), el.value);
+      save();
+    },
+    'court-name': el => { const c = S().courts.find(x => x.id === el.dataset.id); c.nome = el.value.trim() || c.nome; save(); },
+    'user-role': el => { const u = S().users.find(x => x.id === el.dataset.id); u.role = el.value; save(); },
+    import: el => {
+      const file = el.files[0];
+      if (!file) return;
+      file.text().then(txt => {
+        const data = JSON.parse(txt);
+        if (!Store.isValid(data)) throw new Error();
+        if (!confirm('Sostituire tutti i dati con quelli del backup?')) return;
+        Store.replace(data);
+        toast('Backup importato.', 'ok');
+        render();
+      }).catch(() => toast('File non valido.', 'err'));
+    }
+  };
+
+  function formError(f, msg) {
+    const p = f.querySelector('.form-error');
+    if (p) { p.textContent = msg; p.hidden = false; } else toast(msg, 'err');
+  }
+
+  const num = v => (v === '' || v == null ? null : Number(v));
+
+  const forms = {
+    login: async (v, f) => {
+      try {
+        const u = await Store.login(v.email, v.password);
+        if (u.tema) applyTheme(u.tema);
+        toast(`Bentornato ${u.nome}!`, 'ok');
+        render();
+      } catch (e) { formError(f, e.message); }
+    },
+    register: async (v, f) => {
+      try {
+        const u = await Store.register(v);
+        u.tema = document.documentElement.dataset.theme || 'moderno';
+        Store.save();
+        toast(u.role === 'admin' ? 'Account creato: sei il primo utente, quindi amministratore.' : 'Benvenuto! Account creato.', 'ok');
+        render();
+      } catch (e) { formError(f, e.message); }
+    },
+    profile: v => {
+      Object.assign(me(), { nome: v.nome.trim(), cognome: v.cognome.trim(), tel: v.tel.trim(), sesso: v.sesso, livello: v.livello });
+      save();
+      toast('Dati salvati.', 'ok');
+    },
+    'admin-book': v => {
+      const s = S();
+      if (v.blocked.trim()) s.bookings.push({ id: Store.uid('b'), courtId: v.court, date: ui.date, start: v.start, userId: null, blocked: v.blocked.trim() });
+      else { closeDialog(); book(v.court, v.start, v.user); return; }
+      closeDialog();
+      save();
+    },
+    tour: (v, f) => {
+      const s = S();
+      let t = v.id ? tourById(v.id) : null;
+      const formato = t && t.seeds ? t.formato : v.formato;
+      const config = {
+        sets: Number(v.sets), punti: Number(v.punti), puntiDecisivo: Number(v.puntiDecisivo || v.punti),
+        poolSize: Number(v.poolSize) || 4, qualify: Number(v.qualify) || 1, poolType: v.poolType,
+        thirdPlace: f.elements.thirdPlace.checked, turni: Number(v.turni) || 1, campi: Number(v.campi) || 0, criterio: v.criterio
+      };
+      const data = {
+        nome: v.nome.trim(), data: v.data, luogo: v.luogo.trim(), categoriaId: v.categoriaId, coefficiente: Number(v.coefficiente) || 0,
+        disciplina: formato === 'americana' ? 'doppio' : v.disciplina, genere: v.genere, formato, maxIscritti: Number(v.maxIscritti) || 0,
+        iscrizioniAperte: f.elements.iscrizioniAperte.checked, descrizione: v.descrizione.trim()
+      };
+      if (t) {
+        if (t.seeds && t.formato !== 'americana' && config.qualify !== t.config.qualify && t.bracket) Logic.resetBracket(t);
+        Object.assign(t, data);
+        Object.assign(t.config, config);
+      } else {
+        t = Logic.normalize(Object.assign({ id: Store.uid('t'), entries: [], config }, data));
+        s.tournaments.push(t);
+      }
+      closeDialog();
+      location.hash = '#/tornei/' + t.id;
+      save();
+    },
+    entry: (v, f) => {
+      const t = tourById(v.tid);
+      if (!v.p1) return formError(f, 'Scegli il giocatore.');
+      if (v.p2 && v.p2 === v.p1) return formError(f, 'Il compagno deve essere un’altra persona.');
+      const taken = new Set(t.entries.filter(e => e.id !== v.eid).flatMap(Logic.entryPlayers));
+      if (taken.has(v.p1) || (v.p2 && taken.has(v.p2))) return formError(f, 'Uno dei giocatori è già iscritto.');
+      if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
+      if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), { p1: v.p1, p2: v.p2 || null });
+      else t.entries.push({ id: Store.uid('e'), p1: v.p1, p2: v.p2 || null });
+      closeDialog();
+      save();
+      toast(isAdmin() ? 'Iscrizione salvata.' : 'Iscrizione confermata!', 'ok');
+    },
+    result: (v, f) => {
+      const t = tourById(v.tid), m = findMatch(t, v.key);
+      const n = Number(t.config.sets) === 3 ? 3 : 1, sets = [];
+      for (let i = 0; i < n; i++) {
+        const a = num(v['a' + i]), b = num(v['b' + i]);
+        if (a == null && b == null) continue;
+        if (a == null || b == null) return formError(f, `Completa il set ${i + 1}.`);
+        sets.push([a, b]);
+      }
+      const forfeit = v.forfeit || null;
+      const err = Logic.validateResult(sets, forfeit, t.config);
+      if (err) return formError(f, err);
+      t.results[v.key] = t.americana ? { sets, closed: true } : { a: m.a, b: m.b, sets: forfeit ? [] : sets, forfeit, closed: true };
+      closeDialog();
+      save();
+    },
+    course: (v, f) => {
+      const s = S();
+      const data = {
+        tipo: v.tipo, livello: v.livello.trim(), titolo: v.titolo.trim(), descrizione: v.descrizione.trim(), inizio: v.inizio, fine: v.fine || v.inizio,
+        orario: v.orario.trim(), istruttore: v.istruttore.trim(), posti: Number(v.posti) || 1, prezzo: Number(v.prezzo) || 0, promo: f.elements.promo.checked
+      };
+      if (v.id) Object.assign(s.courses.find(c => c.id === v.id), data);
+      else s.courses.push(Object.assign({ id: Store.uid('k'), iscritti: [] }, data));
+      closeDialog();
+      save();
+    },
+    settings: v => {
+      if (v.chiusura <= v.apertura) return toast('L’orario di chiusura deve essere dopo l’apertura.', 'err');
+      Object.assign(S().settings, { nome: v.nome.trim() || 'Pickleball Club', apertura: v.apertura, chiusura: v.chiusura, slotMin: Number(v.slotMin), maxGiorno: Number(v.maxGiorno) || 1, giorniAnticipo: Number(v.giorniAnticipo) || 1, avviso: v.avviso.trim() });
+      save();
+      toast('Impostazioni salvate.', 'ok');
+    },
+    category: v => {
+      const rows = v.rows.split(/\n+/).map(l => l.split(/[=:;,\s]+/).map(Number)).filter(r => r.length >= 2 && r[0] > 0 && !isNaN(r[1])).map(r => [r[0], r[1]]).sort((a, b) => a[0] - b[0]);
+      Object.assign(S().categories.find(c => c.id === v.id), { nome: v.nome.trim() || 'Tipologia', rows });
+      save();
+      toast('Tipologia salvata.', 'ok');
+    },
+    'player-add': (v, f) => {
+      S().users.push({ id: Store.uid('u'), nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, livello: '', email: '', pw: '', role: 'user', tel: '' });
+      f.reset();
+      save();
+      toast('Giocatore aggiunto.', 'ok');
+    }
+  };
+
+  // Azioni consentite senza essere amministratori.
+  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'auth-tab', 'day', 'book', 'booking-cancel', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const a = el.dataset.action;
+    if (!actions[a]) return;
+    if (!PUBLIC.has(a) && !isAdmin() && !(a === 'demo' && !S().users.length)) return;
+    if (el.tagName !== 'A') e.preventDefault();
+    if (a === 'close-dialog' && el.tagName === 'A') closeDialog();
+    else actions[a](el.dataset, el, e);
+  });
+
+  document.addEventListener('change', e => {
+    const el = e.target.closest('[data-change]');
+    if (el && changes[el.dataset.change]) changes[el.dataset.change](el);
+    if (e.target.closest('form.tour-form')) syncTourForm();
+  });
+
+  document.addEventListener('submit', e => {
+    const f = e.target, name = f.dataset.form;
+    if (!forms[name]) return;
+    e.preventDefault();
+    if (!PUBLIC_FORMS.has(name) && !isAdmin()) return;
+    const v = Object.fromEntries(new FormData(f));
+    forms[name](v, f);
+  });
+
+  $dialog.addEventListener('click', e => { if (e.target === $dialog) closeDialog(); });
+  window.addEventListener('hashchange', () => { closeDialog(); render(); window.scrollTo(0, 0); });
+
+  const u = me();
+  if (u && u.tema) applyTheme(u.tema);
+  render();
+
+  return { render, toast };
+})();
