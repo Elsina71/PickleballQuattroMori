@@ -1001,6 +1001,20 @@ const App = (() => {
   const VIEWS = { '': viewHome, prenota: viewBook, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
+  const started = Date.now();
+  setTimeout(() => { if (!Store.ready) render(); }, 12000);
+
+  // Schermata di attesa: se il database non risponde spiega il motivo invece di restare in caricamento.
+  function loadingView() {
+    const c = window.Cloud, err = c && c.lastError, slow = Date.now() - started > 11000;
+    if (!c && slow) return `<div class="empty">${icon('plug-connected-x')}<p><strong>Impossibile collegarsi a Firebase.</strong><br>
+      Controlla la connessione; se usi un blocco pubblicità o un antivirus che filtra i siti, prova a disattivarlo per questa pagina e ricarica.</p></div>`;
+    if (err) return `<div class="empty">${icon('alert-triangle')}<p><strong>Il database non risponde</strong> (codice: <code>${esc(err)}</code>).<br>
+      ${err === 'permission-denied' ? 'Le regole di sicurezza non permettono la lettura: pubblica le regole con <code>firebase deploy --only firestore:rules</code>.'
+        : err === 'not-found' || err === 'failed-precondition' ? 'Il database Firestore non risulta creato (o è in una modalità diversa da quella standard).'
+        : 'Ricarica la pagina; se il problema continua comunica questo codice.'}</p></div>`;
+    return `<div class="empty">${icon('loader-2')}<p>Caricamento…${slow ? '<br><span class="small">Ci sta mettendo più del solito: controlla la connessione.</span>' : ''}</p></div>`;
+  }
 
   function render() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
@@ -1009,7 +1023,7 @@ const App = (() => {
     // Stile salvato nel profilo: si applica quando l'utente accede.
     if (u0 && u0.tema && u0.id + u0.tema !== themeFor) { themeFor = u0.id + u0.tema; applyTheme(u0.tema); }
     let html;
-    if (!Store.ready && page !== 'profilo') html = `<div class="empty">${icon('loader-2')}<p>Caricamento…</p></div>`;
+    if (!Store.ready && page !== 'profilo') html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
     else html = (VIEWS[page] || viewHome)();
     if (Store.ready || page === 'profilo') html = verifyNotice() + html;

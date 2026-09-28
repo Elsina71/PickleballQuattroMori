@@ -48,8 +48,11 @@ const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'to
 
 const refresh = () => window.App && window.App.refresh();
 
+let lastError = null;
+
 function onError(err) {
   console.error(err);
+  lastError = (err && (err.code || err.message)) || 'errore';
   if (window.App) window.App.error(err);
 }
 
@@ -225,6 +228,7 @@ async function resetPassword(email) {
 window.Cloud = {
   get user() { return user; },
   get isAdmin() { return isAdmin; },
+  get lastError() { return lastError; },
   get verified() { return !!user && user.emailVerified; },
   resendVerification,
   checkVerified,
