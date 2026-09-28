@@ -631,22 +631,22 @@ const Logic = (() => {
     if (t.formato === 'fantasma') {
       if (fantasmaStage(t) !== 'done') return null;
       const ko = fantasmaKo(t);
-      // Finale: i due vincitori primi a pari merito, gli altri due terzi.
+      // Posizioni contate per coppie, come in un tabellone: finale 1° e 2°, poi le coppie eliminate
+      // in ciascun turno a pari merito; i giocatori non qualificati seguono, livello per livello dei gironi.
       const fm = ko[ko.length - 1].matches[0], w = fm.stats.winner;
       fm[w].forEach(id => { pl[id] = 1; });
-      fm[w === 'a' ? 'b' : 'a'].forEach(id => { pl[id] = 3; });
-      better = 4;
+      fm[w === 'a' ? 'b' : 'a'].forEach(id => { pl[id] = 2; });
+      better = 2;
       for (let r = ko.length - 2; r >= 0; r--) {
-        const losers = ko[r].matches.flatMap(m => m[m.stats.winner === 'a' ? 'b' : 'a']);
-        losers.forEach(id => { pl[id] = better + 1; });
-        better += losers.length;
+        ko[r].matches.forEach(m => m[m.stats.winner === 'a' ? 'b' : 'a'].forEach(id => { pl[id] = better + 1; }));
+        better += ko[r].matches.length;
       }
       const st = t.fantasma.pools.map((_, pi) => fantasmaPoolStandings(t, pi));
       const max = Math.max(...st.map(s => s.length));
       for (let r = 0; r < max; r++) {
         const ids = st.map(s => s[r] && s[r].id).filter(id => id && pl[id] == null);
         ids.forEach(id => { pl[id] = better + 1; });
-        better += ids.length;
+        better += Math.ceil(ids.length / 2);
       }
       return pl;
     }

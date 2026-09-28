@@ -32,7 +32,8 @@ Senza dati di esempio, il primo account registrato diventa amministratore.
   - **torneo fantasma**: iscrizione individuale e compagno sorteggiato a ogni gara. Gironi individuali
     (classifica sulle medie per partita), poi fase finale con i migliori 4/8/16/32: a ogni turno nuovo sorteggio,
     la coppia vincente passa e quella perdente esce; con 4 giocatori rimasti finale secca, con coppie sorteggiate
-    o scelte dall'organizzatore (vincitori 1° a pari merito, sconfitti 3°)
+    o scelte dall'organizzatore (posizioni per coppie: vincitori 1°, sconfitti 2°,
+    coppie eliminate nel turno precedente 3°, poi 5°…)
   - nei tornei **misti** americana e fantasma formano quante più coppie uomo + donna possibile
   - partite a **1 set** o **2 set su 3**, ai **9, 11, 15 o 21** punti (terzo set configurabile), 2 punti di scarto
   - ritiro / forfait, classifiche dei gironi con scontro diretto e classifica avulsa, finale 3°/4° opzionale
