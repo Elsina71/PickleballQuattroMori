@@ -213,6 +213,8 @@ const App = (() => {
   // Orari del giorno a mezz'ore, per le select (06:00 – 24:00).
   const HALF_HOURS = Array.from({ length: 37 }, (_, i) => fromMin(360 + i * 30));
 
+  // Primo slot di mezz'ora non ancora iniziato (oggi).
+  const nextHalf = () => { const n = toMin(nowHM()); return fromMin(Math.floor(n / 30) * 30 + 30); };
   const isPast = (date, start) => date < todayKey() || (date === todayKey() && start <= nowHM());
   const courtName = id => { const c = S().courts.find(x => x.id === id); return c ? c.nome : 'Campo eliminato'; };
   const courtHours = (c, date) => { const o = c.orari[dow(date)]; return o && o.aperto && o.apre < o.chiude ? o : null; };
@@ -273,7 +275,7 @@ const App = (() => {
   function summaryPanel() {
     const sel = ui.sel, u = me();
     const legend = `<div class="legend"><span><i class="sw free"></i>Libero</span><span><i class="sw busy"></i>Occupato</span>
-      <span><i class="sw sel"></i>Selezionato</span><span><i class="sw off"></i>Chiuso / passato</span></div>`;
+      <span><i class="sw sel"></i>Selezionato</span><span><i class="sw past"></i>Già passato</span><span><i class="sw off"></i>Chiuso / non prenotabile</span></div>`;
     if (!sel) {
       return `<h3>${icon('calendar-plus')} La tua prenotazione</h3>
         <p class="muted small">${u ? 'Tocca uno slot <strong>verde</strong> per iniziare, poi gli slot successivi dello stesso campo per allungare la prenotazione (a mezz’ore).' : 'Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.'}</p>${legend}`;
@@ -321,7 +323,8 @@ const App = (() => {
     const courtBox = c => {
       const h = courtHours(c, d);
       const head = `<div class="court-head"><h3>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}</h3>
-        <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span></div>`;
+        <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span>
+        ${h && d === todayKey() && isPast(d, h.apre) && h.chiude > nowHM() ? `<span class="past-note small">${icon('clock')} Oggi: gli orari prima delle ${nextHalf()} sono già passati</span>` : ''}</div>`;
       if (!h) return `<section class="card court-box closed">${head}</section>`;
       const slots = [];
       for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) slots.push(t);
@@ -345,7 +348,8 @@ const App = (() => {
         }
         const pos = `style="grid-column:${k + 1}"`;
         if (inSel) cells.push(`<div class="slot sel" ${pos}><button data-action="slot" data-court="${c.id}" data-t="${t}" title="${t}" aria-label="${esc(c.nome)} ${t} selezionato">${t === sel.from ? icon('check') : ''}</button></div>`);
-        else if (isPast(d, t) || d > max || !c.visibile) cells.push(`<div class="slot off" ${pos} title="${t}"></div>`);
+        else if (isPast(d, t)) cells.push(`<div class="slot off past" ${pos} title="${t} – orario già passato"></div>`);
+        else if (d > max || !c.visibile) cells.push(`<div class="slot off" ${pos} title="${t} – non prenotabile"></div>`);
         else cells.push(`<div class="slot free" ${pos}><button data-action="slot" data-court="${c.id}" data-t="${t}" title="${t} – ${addMin(t, 30)}" aria-label="${esc(c.nome)} ${t} libero"></button></div>`);
       }
       return `<section class="card court-box">${head}
