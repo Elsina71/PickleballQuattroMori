@@ -32,11 +32,14 @@ const Demo = (() => {
     NOMI.forEach(([nome, cognome, sesso], i) => s.users.push({ id: 'up' + i, nome, cognome, sesso, role: 'user', email: '', tel: '' }));
     const P = i => 'up' + i;
 
-    s.courts = ['Campo 1', 'Campo 2', 'Campo 3 (coperto)', 'Campo 4 (coperto)'].map((nome, i) => ({ id: 'c' + (i + 1), nome }));
-    [[0, '09:00', 0], [0, '18:00', 1], [1, '19:00', 2], [2, '10:00', 3], [0, '20:00', 4]].forEach(([c, start, u], i) => {
-      s.bookings.push({ id: 'b' + i, courtId: s.courts[c].id, date: day(i % 2), start, userId: P(u), note: '' });
+    s.courts = ['Campo 1', 'Campo 2', 'Campo 3 (coperto)', 'Campo 4 (coperto)'].map((nome, i) => Store.normCourt({ id: 'c' + (i + 1), nome }));
+    // Campo 4 chiuso la domenica e al mattino nel weekend.
+    s.courts[3].orari[7] = { aperto: false, apre: '08:00', chiude: '23:00' };
+    s.courts[3].orari[6] = { aperto: true, apre: '14:00', chiude: '23:00' };
+    [[0, '09:00', '10:30', 0], [0, '18:00', '19:00', 1], [1, '19:00', '21:00', 2], [2, '10:00', '11:00', 3], [0, '20:00', '21:30', 4]].forEach(([c, from, to, u], i) => {
+      s.bookings.push({ id: 'g' + i, courtId: s.courts[c].id, date: day(i % 2 + 1), from, to, userId: P(u), blocked: '' });
     });
-    s.bookings.push({ id: 'bblk', courtId: 'c4', date: day(0), start: '15:00', userId: null, blocked: 'Manutenzione rete' });
+    s.bookings.push({ id: 'gblk', courtId: 'c3', date: day(1), from: '15:00', to: '16:30', userId: null, blocked: 'Manutenzione rete' });
 
     s.categories = [
       { id: 'cat-open', nome: 'Open', rows: [[1, 100], [2, 80], [3, 65], [4, 55], [5, 40], [9, 20], [17, 10]] },

@@ -47,15 +47,30 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Un documento per ogni mezz'ora prenotata (campo/giorno/ora): se lo slot è già occupato
+    // da un altro la creazione è rifiutata. Ognuno può modificare e cancellare solo i propri slot.
+    function validSlot(id) {
+      return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked'])
+        && id == data().date + '_' + data().courtId + '_' + data().start
+        && data().from <= data().start && data().start < data().to
+        && data().userId == request.auth.uid && data().blocked == '';
+    }
+
     match /bookings/{id} {
       allow read: if true;
       allow write: if isAdmin();
-      // Un documento per campo/giorno/ora: se esiste già lo slot è occupato e la creazione è rifiutata.
-      allow create: if verified()
-        && data().keys().hasOnly(['courtId', 'date', 'start', 'userId', 'blocked'])
-        && data().userId == request.auth.uid && data().blocked == ''
-        && id == data().date + '_' + data().courtId + '_' + data().start;
+      allow create: if verified() && validSlot(id);
+      allow update: if verified() && resource.data.userId == request.auth.uid && validSlot(id);
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Avvisi di prenotazioni modificate o cancellate: destinatario un utente o "admins".
+    match /notifiche/{id} {
+      allow read: if signedIn() && (resource.data.to == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && data().keys().hasOnly(['to', 'text', 'at', 'by'])
+        && data().by == request.auth.uid && shortText(data().text, 400) && data().to is string;
+      allow delete: if signedIn() && (resource.data.to == request.auth.uid || isAdmin());
     }
 
     match /courses/{id} {

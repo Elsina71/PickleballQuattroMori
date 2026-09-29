@@ -5,22 +5,31 @@ const Store = (() => {
   }
 
   function defaultSettings() {
-    return {
-      nome: 'Pickleball Quattro Mori', apertura: '08:00', chiusura: '23:00', slotMin: 60,
-      maxGiorno: 2, giorniAnticipo: 7, avviso: ''
-    };
+    return { nome: 'Pickleball Quattro Mori', maxGiorno: 2, maxOre: 2, giorniAnticipo: 7, avviso: '' };
+  }
+
+  // Campo: nome, visibile (prenotabile) e orari di apertura per giorno della settimana (1 = lunedì … 7 = domenica).
+  function defaultOrari() {
+    return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, { aperto: true, apre: '08:00', chiude: '23:00' }]));
+  }
+
+  function normCourt(c) {
+    const orari = defaultOrari();
+    Object.keys(c.orari || {}).forEach(d => { orari[d] = Object.assign(orari[d], c.orari[d]); });
+    return { id: c.id, nome: c.nome || 'Campo', visibile: c.visibile !== false, orari };
   }
 
   function empty() {
-    return { version: 1, settings: defaultSettings(), users: [], courts: [], bookings: [], courses: [], categories: [], tournaments: [] };
+    return { version: 1, settings: defaultSettings(), users: [], courts: [], bookings: [], courses: [], categories: [], tournaments: [], notifiche: [] };
   }
 
   function isValid(s) {
     return !!s && ['users', 'courts', 'bookings', 'courses', 'categories', 'tournaments'].every(k => Array.isArray(s[k]));
   }
 
-  // Identificativo di una prenotazione: uno solo per campo, giorno e orario (evita doppie prenotazioni).
-  const bookingId = (date, courtId, start) => `${date}_${courtId}_${start}`;
+  // Ogni prenotazione occupa uno o più slot di mezz'ora; nel database c'è un documento per slot
+  // (campo, giorno, ora di inizio), così lo stesso slot non può essere prenotato due volte.
+  const slotId = (date, courtId, start) => `${date}_${courtId}_${start}`;
 
   let state = empty();
   let ready = false;
@@ -36,7 +45,8 @@ const Store = (() => {
     state = Object.assign(empty(), s, {
       settings: Object.assign(defaultSettings(), s.settings || {}),
       users: accounts.concat((s.users || []).filter(u => !u.email && !ids.has(u.id)).map(u => Object.assign({}, u, { tel: '', tema: '', role: 'user' }))),
-      bookings: (s.bookings || []).map(b => Object.assign({}, b, { id: bookingId(b.date, b.courtId, b.start) })),
+      courts: (s.courts || []).map(normCourt),
+      bookings: (s.bookings || []).map(b => Object.assign({ blocked: '', userId: null }, b)),
       tournaments: (s.tournaments || []).map(Logic.normalize),
       courses: (s.courses || []).map(c => Object.assign({ iscritti: [] }, c))
     });
@@ -62,7 +72,7 @@ const Store = (() => {
     set state(s) { state = s; },
     get ready() { return ready; },
     setReady() { ready = true; },
-    uid, empty, isValid, bookingId, defaultSettings, save, replace, current,
+    uid, empty, isValid, slotId, defaultSettings, defaultOrari, normCourt, save, replace, current,
     login: (email, password) => cloud().login(email, password),
     register: data => cloud().register(data),
     logout: () => cloud().logout(),

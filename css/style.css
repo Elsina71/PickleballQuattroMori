@@ -413,3 +413,63 @@ legend { font-weight: 700; padding: 0 6px; font-size: .85rem; }
 .toast.err { background: var(--danger); color: #fff; }
 .toast.out { opacity: 0; }
 @media (min-width: 861px) { .toast { bottom: 24px; } }
+
+/* ---------- prenotazioni a mezz'ore ---------- */
+.book-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.book-summary { position: sticky; top: 76px; }
+.book-summary h3 { margin-bottom: 8px; }
+@media (max-width: 900px) {
+  .book-layout { grid-template-columns: 1fr; }
+  .book-summary.idle { position: static; }
+  .book-summary.active { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); top: auto; z-index: 5; box-shadow: 0 -6px 24px rgba(0,0,0,.12); }
+  .book-summary.active .legend { display: none; }
+  table.booking td, table.booking thead th { min-width: 88px; }
+}
+table.booking thead th { vertical-align: top; min-width: 110px; }
+table.booking thead th small { display: block; font-weight: 500; text-transform: none; letter-spacing: 0; font-size: .7rem; margin-top: 2px; }
+table.booking tbody th { font-size: .75rem; padding: 2px 8px; color: var(--muted); }
+table.booking tr.hour th { color: var(--text); }
+table.booking td { padding: 2px 3px; height: 30px; min-width: 110px; }
+table.booking tr.hour td, table.booking tr.hour th { border-top: 1px solid var(--border); }
+table.booking tbody td, table.booking tbody th { border-bottom: 0; }
+.slot button, .slot > div {
+  width: 100%; height: 100%; min-height: 26px; border: 0; border-radius: 6px; cursor: pointer;
+  font-size: .72rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.slot.free button { background: #dff5e3; color: #1a7f37; border: 1px solid #9fd8aa; }
+.slot.free button:hover { background: #22a447; color: #fff; }
+.slot.free button:not(:hover) { color: transparent; }
+.slot.free button:not(:hover)::after { content: ""; }
+.slot.sel button { background: #ffd23f; color: #3b2f00; border: 1px solid #e0b000; }
+.slot.busy button, .slot.busy > div { background: #fbe0de; color: #b42318; border: 1px solid #f1a39c; cursor: default; }
+.slot.busy button { cursor: pointer; }
+.slot.busy.mine button, .slot.busy.mine > div { background: #e5484d; color: #fff; border-color: #c62a2f; }
+.slot.busy.blocked > div, .slot.busy.blocked button { background: repeating-linear-gradient(45deg, #fbe0de, #fbe0de 6px, #f6c7c3 6px, #f6c7c3 12px); }
+.slot.busy small { font-weight: 500; opacity: .85; }
+.slot.off { background: repeating-linear-gradient(45deg, transparent, transparent 5px, var(--surface-2) 5px, var(--surface-2) 10px); }
+:root[data-theme="notte"] .slot.free button { background: #12351f; border-color: #1f6b3a; }
+:root[data-theme="notte"] .slot.busy > div, :root[data-theme="notte"] .slot.busy button { background: #4a1a18; color: #ffb4ab; border-color: #7a2a25; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; font-size: .75rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.sw.free { background: #dff5e3; border: 1px solid #9fd8aa; }
+.sw.busy { background: #fbe0de; border: 1px solid #f1a39c; }
+.sw.sel { background: #ffd23f; }
+.sw.off { background: repeating-linear-gradient(45deg, var(--surface), var(--surface) 3px, var(--border) 3px, var(--border) 6px); border: 1px solid var(--border); }
+dl.summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; font-size: .9rem; }
+dl.summary dt { color: var(--muted); }
+dl.summary dd { margin: 0; text-transform: none; }
+.actions.tight { margin-top: 8px; gap: 6px; }
+.alerts { display: flex; flex-direction: column; gap: 10px; margin: 0 0 18px; }
+.alert {
+  display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius);
+  background: #fff4d6; border: 2px solid #f0b429; color: #3b2f00;
+}
+.alert > .ti { font-size: 1.6rem; color: #d97706; }
+.alert > div { flex: 1; }
+.alert p { margin: 2px 0 4px; }
+:root[data-theme="notte"] .alert { background: #33300f; color: #f5e6b0; }
+.court-form { border: 1px solid var(--border); border-radius: calc(var(--radius) - 4px); padding: 4px 12px 12px; margin: 10px 0; }
+table.hours { font-size: .85rem; }
+table.hours td, table.hours th { padding: 4px 6px; }
+table.hours select { padding: 4px 6px; font-size: .85rem; }

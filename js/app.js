@@ -27,7 +27,7 @@ const App = (() => {
   // Iscrizione a coppie fisse (doppio classico); americana e fantasma sono individuali.
   const isPairs = t => t.disciplina === 'doppio' && !Logic.individualEntry(t);
 
-  const ui = { date: todayKey(), tab: {}, rank: { categoriaId: '', disciplina: '', sesso: '' }, authTab: 'login' };
+  const ui = { sel: null, date: todayKey(), tab: {}, rank: { categoriaId: '', disciplina: '', sesso: '' }, authTab: 'login' };
 
   function userName(id) {
     const u = S().users.find(x => x.id === id);
@@ -179,6 +179,7 @@ const App = (() => {
     const promo = s.courses.filter(c => c.promo && (c.fine || c.inizio) >= todayKey());
     const mine = u ? myBookings(u).slice(0, 3) : [];
     return `
+      ${noticesBlock()}
       <section class="hero">
         <div>
           <p class="kicker">${u ? `Ciao ${esc(u.nome)}!` : 'Benvenuto'}</p>
@@ -201,68 +202,233 @@ const App = (() => {
   }
 
   // ---------- prenotazioni campi ----------
+  // Slot di mezz'ora: verde libero, rosso occupato, giallo selezione. Si prenota per multipli di 30 minuti.
 
-  function timeSlots(st) {
-    const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
-    const out = [], step = Number(st.slotMin) || 60;
-    for (let m = toMin(st.apertura); m + step <= toMin(st.chiusura); m += step) out.push(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
-    return out;
-  }
-
-  function endOf(start) {
-    const [h, m] = start.split(':').map(Number), e = h * 60 + m + (Number(S().settings.slotMin) || 60);
-    return String(Math.floor(e / 60) % 24).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0');
-  }
+  const DAYS = ['', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+  const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const fromMin = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  const addMin = (hm, n) => fromMin(toMin(hm) + n);
+  const dow = date => { const d = new Date(date + 'T12:00').getDay(); return d === 0 ? 7 : d; };
+  const durata = (from, to) => { const n = toMin(to) - toMin(from), h = Math.floor(n / 60), m = n % 60; return (h ? h + (h === 1 ? ' ora' : ' ore') : '') + (h && m ? ' e ' : '') + (m ? m + ' minuti' : ''); };
+  // Orari del giorno a mezz'ore, per le select (06:00 – 24:00).
+  const HALF_HOURS = Array.from({ length: 37 }, (_, i) => fromMin(360 + i * 30));
 
   const isPast = (date, start) => date < todayKey() || (date === todayKey() && start <= nowHM());
   const courtName = id => { const c = S().courts.find(x => x.id === id); return c ? c.nome : 'Campo eliminato'; };
+  const courtHours = (c, date) => { const o = c.orari[dow(date)]; return o && o.aperto && o.apre < o.chiude ? o : null; };
+  const bookableCourts = () => S().courts.filter(c => c.visibile || isAdmin());
+  const bookingAt = (courtId, date, t) => S().bookings.find(b => b.courtId === courtId && b.date === date && b.from <= t && t < b.to);
+  const bookingText = b => `${courtName(b.courtId)}, ${fmtDate(b.date)} ${b.from}–${b.to}`;
 
   function myBookings(u) {
-    return S().bookings.filter(b => b.userId === u.id && !isPast(b.date, b.start))
-      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    return S().bookings.filter(b => b.userId === u.id && !isPast(b.date, b.to))
+      .sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
   }
 
   function bookingItem(b) {
     return `<div class="list-item">
-      <div>${icon('calendar-event')} <strong>${fmtDate(b.date)}</strong> · ${b.start}–${endOf(b.start)}<br><span class="muted small">${esc(courtName(b.courtId))}</span></div>
-      <button class="btn small" data-action="booking-cancel" data-id="${b.id}">Annulla</button></div>`;
+      <div>${icon('calendar-event')} <strong>${fmtDate(b.date)}</strong> · ${b.from}–${b.to}<br><span class="muted small">${esc(courtName(b.courtId))} · ${durata(b.from, b.to)}</span></div>
+      <div class="actions tight"><button class="btn small" data-action="booking-open" data-id="${b.id}">Modifica</button>
+      <button class="btn small danger" data-action="booking-delete" data-id="${b.id}">Cancella</button></div></div>`;
+  }
+
+  // Avvisi (prenotazioni modificate o cancellate) ben visibili in cima alla home e alla pagina Prenota.
+  function noticesBlock() {
+    const list = (S().notifiche || []);
+    if (!me() || !list.length) return '';
+    return `<section class="alerts">${list.map(n => `<div class="alert">
+      ${icon('bell-ringing')}<div><strong>${n.to === 'admins' ? 'Avviso per gli amministratori' : 'Avviso'}</strong><p>${esc(n.text)}</p>
+      <span class="muted small">${new Date(n.at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
+      <button class="btn small" data-action="notice-dismiss" data-id="${n.id}">OK, letto</button></div>`).join('')}</section>`;
+  }
+
+  // Selezione in corso: { courtId, date, from, to, editId, userId, blocked }. editId = prenotazione che si sta modificando.
+  function selFree(courtId, date, from, to, editId) {
+    const c = S().courts.find(x => x.id === courtId), h = c && courtHours(c, date);
+    if (!h || from < h.apre || to > h.chiude) return false;
+    for (let t = from; t < to; t = addMin(t, 30)) {
+      const b = bookingAt(courtId, date, t);
+      if ((b && b.id !== editId) || isPast(date, t)) return false;
+    }
+    return true;
+  }
+
+  function slotClick(courtId, t) {
+    const d = ui.date, sel = ui.sel;
+    const keep = sel && sel.editId ? { editId: sel.editId, userId: sel.userId, blocked: sel.blocked } : {};
+    if (sel && sel.courtId === courtId && sel.date === d) {
+      if (t >= sel.from && t < sel.to) {
+        // Tocco dentro la selezione: la prenotazione finisce in quello slot (o si annulla se era l'unico).
+        if (t === sel.from && addMin(t, 30) === sel.to && !sel.editId) ui.sel = null;
+        else sel.to = addMin(t, 30);
+        return render();
+      }
+      const from = t < sel.from ? t : sel.from, to = t < sel.from ? sel.to : addMin(t, 30);
+      if (selFree(courtId, d, from, to, sel.editId)) { sel.from = from; sel.to = to; return render(); }
+    }
+    ui.sel = Object.assign({ courtId, date: d, from: t, to: addMin(t, 30), editId: null, userId: null, blocked: '' }, keep);
+    render();
+  }
+
+  function summaryPanel() {
+    const sel = ui.sel, u = me();
+    const legend = `<div class="legend"><span><i class="sw free"></i>Libero</span><span><i class="sw busy"></i>Occupato</span>
+      <span><i class="sw sel"></i>Selezionato</span><span><i class="sw off"></i>Chiuso / passato</span></div>`;
+    if (!sel) {
+      return `<h3>${icon('calendar-plus')} La tua prenotazione</h3>
+        <p class="muted small">${u ? 'Tocca uno slot <strong>verde</strong> per iniziare, poi gli slot successivi dello stesso campo per allungare la prenotazione (a mezz’ore).' : 'Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.'}</p>${legend}`;
+    }
+    const orig = sel.editId && S().bookings.find(b => b.id === sel.editId);
+    const changed = orig && (orig.courtId !== sel.courtId || orig.date !== sel.date || orig.from !== sel.from || orig.to !== sel.to || (orig.userId || '') !== (sel.userId || '') || (orig.blocked || '') !== (sel.blocked || ''));
+    const canLonger = selFree(sel.courtId, sel.date, sel.from, addMin(sel.to, 30), sel.editId);
+    const adminFields = isAdmin() ? `
+      <label>Prenotazione per<select name="user" data-change="sel-user"><option value="">${orig ? '—' : 'Me stesso'}</option>${playerOptions(null, sel.userId || (orig ? '' : u.id))}</select></label>
+      <label>Oppure blocca con motivo<input name="blocked" value="${esc(sel.blocked || '')}" data-change="sel-blocked" placeholder="Es. manutenzione, lezione"></label>` : '';
+    return `<h3>${icon(orig ? 'pencil' : 'calendar-plus')} ${orig ? 'Modifica prenotazione' : 'Riepilogo'}</h3>
+      ${orig ? `<p class="muted small">Prenotazione di <strong>${esc(orig.blocked ? 'blocco: ' + orig.blocked : userName(orig.userId))}</strong>: ${esc(bookingText(orig))}.
+        Tocca gli slot per spostarla o cambiarne la durata.</p>` : ''}
+      <dl class="summary">
+        <dt>Campo</dt><dd>${esc(courtName(sel.courtId))}</dd>
+        <dt>Giorno</dt><dd>${fmtDate(sel.date, true)}</dd>
+        <dt>Orario</dt><dd><strong>${sel.from} – ${sel.to}</strong></dd>
+        <dt>Durata</dt><dd>${durata(sel.from, sel.to)}</dd>
+      </dl>
+      <div class="actions tight">
+        <button class="btn small" data-action="sel-shorter" ${toMin(sel.to) - toMin(sel.from) <= 30 ? 'disabled' : ''}>− 30 min</button>
+        <button class="btn small" data-action="sel-longer" ${canLonger ? '' : 'disabled'}>+ 30 min</button>
+      </div>
+      ${adminFields}
+      <div class="actions">
+        ${orig ? `<button class="btn primary" data-action="booking-confirm" ${changed ? '' : 'disabled'}>${icon('check')} Salva modifiche</button>
+          <button class="btn danger" data-action="booking-delete" data-id="${orig.id}">${icon('trash')} Cancella</button>`
+        : `<button class="btn primary big wide" data-action="booking-confirm">${icon('check')} Conferma prenotazione</button>`}
+        <button class="btn" data-action="sel-clear">${orig ? 'Chiudi' : 'Annulla'}</button>
+      </div>${legend}`;
   }
 
   function viewBook() {
-    const s = S(), d = ui.date, u = me(), slots = timeSlots(s.settings);
+    const s = S(), d = ui.date, u = me();
     const max = addDays(todayKey(), Number(s.settings.giorniAnticipo) || 7);
-    const cell = (c, start) => {
-      const b = s.bookings.find(x => x.courtId === c.id && x.date === d && x.start === start);
-      const past = isPast(d, start);
-      if (b && b.blocked) return `<td class="slot blocked"><span>${icon('lock')} ${esc(b.blocked)}</span>${isAdmin() && !past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">sblocca</button>` : ''}</td>`;
-      if (b && u && b.userId === u.id) return `<td class="slot mine"><span>${icon('user-check')} Tua</span>${!past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">annulla</button>` : ''}</td>`;
-      if (b) return `<td class="slot busy"><span>${isAdmin() ? esc(userName(b.userId)) : 'Occupato'}</span>${isAdmin() && !past ? `<button class="link" data-action="booking-cancel" data-id="${b.id}">annulla</button>` : ''}</td>`;
-      if (past || d > max) return '<td class="slot off">—</td>';
-      return `<td class="slot free"><button data-action="book" data-court="${c.id}" data-start="${start}">Libero</button></td>`;
+    const courts = bookableCourts();
+    const open = courts.map(c => ({ c, h: courtHours(c, d) }));
+    const opened = open.filter(x => x.h && x.c.visibile);
+    const starts = open.filter(x => x.h).map(x => x.h.apre), ends = open.filter(x => x.h).map(x => x.h.chiude);
+    const rows = [];
+    if (starts.length) for (let t = starts.sort()[0]; t < ends.sort().slice(-1)[0]; t = addMin(t, 30)) rows.push(t);
+    const sel = ui.sel && ui.sel.date === d ? ui.sel : null;
+    const freeHours = c => { const h = courtHours(c, d); if (!h || !c.visibile) return 0; let n = 0; for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) if (!bookingAt(c.id, d, t) && !isPast(d, t)) n++; return n / 2; };
+    const skip = {};
+    const cell = (c, t) => {
+      if (skip[c.id] > 0) { skip[c.id]--; return ''; }
+      const h = courtHours(c, d), b = bookingAt(c.id, d, t);
+      const inSel = sel && sel.courtId === c.id && t >= sel.from && t < sel.to;
+      if (b && !(sel && sel.editId === b.id)) {
+        // Prenotazione: un'unica cella rossa che copre tutti i suoi slot di questa giornata.
+        let n = 0;
+        for (let x = t; x < b.to && rows.includes(x); x = addMin(x, 30)) n++;
+        skip[c.id] = n - 1;
+        const mine = u && b.userId === u.id, canOpen = (mine || isAdmin()) && !isPast(d, b.to);
+        const label = b.blocked ? `${icon('lock')} ${esc(b.blocked)}` : mine ? 'Tua prenotazione' : isAdmin() ? esc(userName(b.userId)) : 'Occupato';
+        const inner = `<span>${label}</span><small>${b.from}–${b.to}</small>`;
+        return `<td class="slot busy ${mine ? 'mine' : ''} ${b.blocked ? 'blocked' : ''}" rowspan="${n}">${canOpen ? `<button data-action="booking-open" data-id="${b.id}">${inner}</button>` : `<div>${inner}</div>`}</td>`;
+      }
+      if (inSel) return `<td class="slot sel"><button data-action="slot" data-court="${c.id}" data-t="${t}" aria-label="${esc(c.nome)} ${t} selezionato">${t === sel.from ? `${sel.from}–${sel.to}` : ''}</button></td>`;
+      if (!h || t < h.apre || t >= h.chiude || isPast(d, t) || d > max || !c.visibile) return '<td class="slot off"></td>';
+      return `<td class="slot free"><button data-action="slot" data-court="${c.id}" data-t="${t}" aria-label="${esc(c.nome)} ${t} libero">${t}</button></td>`;
     };
     return `
+      ${noticesBlock()}
       <h1>Prenota un campo</h1>
-      <p class="muted">Slot da ${s.settings.slotMin} minuti · prenotabili fino a ${s.settings.giorniAnticipo} giorni prima · massimo ${s.settings.maxGiorno} al giorno per persona.</p>
-      ${u ? '' : `<div class="notice">${icon('info-circle')} <span>Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.</span></div>`}
+      <p class="muted">${courts.filter(c => c.visibile).length} campi · <strong>${opened.length} aperti</strong> in questa giornata · slot da 30 minuti ·
+        massimo ${s.settings.maxOre} ${Number(s.settings.maxOre) === 1 ? 'ora' : 'ore'} per prenotazione · prenotabili fino a ${s.settings.giorniAnticipo} giorni prima.</p>
       <div class="date-nav">
         <button class="btn icon" data-action="day" data-delta="-1" aria-label="Giorno precedente" ${d <= todayKey() ? 'disabled' : ''}>${icon('chevron-left')}</button>
         <input type="date" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" aria-label="Data">
         <button class="btn icon" data-action="day" data-delta="1" aria-label="Giorno successivo" ${d >= max ? 'disabled' : ''}>${icon('chevron-right')}</button>
         <strong class="date-label">${fmtDate(d, true)}</strong>
       </div>
-      ${s.courts.length ? `
-      <div class="table-wrap">
-        <table class="booking">
-          <thead><tr><th>Ora</th>${s.courts.map(c => `<th>${esc(c.nome)}</th>`).join('')}</tr></thead>
-          <tbody>${slots.map(st => `<tr><th>${st}</th>${s.courts.map(c => cell(c, st)).join('')}</tr>`).join('')}</tbody>
-        </table>
-      </div>` : empty('Nessun campo configurato. L’amministratore può aggiungerli da Amministrazione.', 'layout-grid')}`;
+      <div class="book-layout">
+        <div class="book-grid">
+        ${!courts.length ? empty('Nessun campo disponibile. L’amministratore può crearli da Amministrazione → Campi.', 'layout-grid')
+        : !rows.length ? empty('In questa giornata i campi sono chiusi.', 'door-off')
+        : `<div class="table-wrap"><table class="booking">
+            <thead><tr><th>Ora</th>${courts.map(c => `<th>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}
+              <small>${courtHours(c, d) ? `${courtHours(c, d).apre}–${courtHours(c, d).chiude} · ${freeHours(c)} h libere` : 'chiuso'}</small></th>`).join('')}</tr></thead>
+            <tbody>${rows.map(t => `<tr class="${t.endsWith(':00') ? 'hour' : ''}"><th>${t}</th>${courts.map(c => cell(c, t)).join('')}</tr>`).join('')}</tbody>
+          </table></div>`}
+        </div>
+        <aside class="card book-summary ${ui.sel ? 'active' : 'idle'}">${ui.sel && ui.sel.date !== d ? `<p class="muted small">La selezione è su un altro giorno (${fmtDate(ui.sel.date)}).</p>` : ''}${summaryPanel()}</aside>
+      </div>
+      ${u ? `<section>${sectionHead('Le tue prossime prenotazioni')}${(() => { const m = myBookings(u); return m.length ? `<div class="list">${m.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar'); })()}</section>` : ''}`;
   }
 
-  function book(courtId, start, userId) {
-    S().bookings.push({ id: Store.bookingId(ui.date, courtId, start), courtId, date: ui.date, start, userId, blocked: '' });
+  // Conferma (nuova prenotazione o modifica) con tutti i controlli; avvisi a titolare e amministratori.
+  function confirmBooking() {
+    const s = S(), u = me(), sel = ui.sel;
+    if (!sel) return;
+    if (!u) return goProfileForLogin('Accedi o registrati per prenotare.');
+    if (needVerified()) return;
+    const c = s.courts.find(x => x.id === sel.courtId);
+    if (!c || (!c.visibile && !isAdmin())) return toast('Questo campo non è prenotabile.', 'err');
+    if (!selFree(sel.courtId, sel.date, sel.from, sel.to, sel.editId)) return toast('Alcuni slot non sono più liberi o il campo è chiuso: scegli un altro orario.', 'err');
+    const orig = sel.editId && s.bookings.find(b => b.id === sel.editId);
+    const owner = isAdmin() ? (sel.blocked ? null : sel.userId || (orig ? orig.userId : u.id)) : u.id;
+    if (!isAdmin()) {
+      if (toMin(sel.to) - toMin(sel.from) > Number(s.settings.maxOre) * 60) return toast(`Si può prenotare al massimo per ${s.settings.maxOre} ${Number(s.settings.maxOre) === 1 ? 'ora' : 'ore'}.`, 'err');
+      const same = s.bookings.filter(b => b.userId === u.id && b.date === sel.date && b.id !== sel.editId).length;
+      if (same >= Number(s.settings.maxGiorno)) return toast(`Hai già ${same} prenotazioni in questo giorno (massimo ${s.settings.maxGiorno}).`, 'err');
+    }
+    const data = { courtId: sel.courtId, date: sel.date, from: sel.from, to: sel.to, userId: owner, blocked: isAdmin() ? (sel.blocked || '').trim() : '' };
+    if (orig) {
+      const before = bookingText(orig);
+      if (!confirm(`Salvare le modifiche?\nPrima: ${before}\nOra: ${bookingText(data)}`)) return;
+      Object.assign(orig, data);
+      notifyBooking(orig, `modificata: prima ${before}, ora ${bookingText(orig)}`);
+      toast('Prenotazione modificata.', 'ok');
+    } else {
+      s.bookings.push(Object.assign({ id: Store.uid('g') }, data));
+      toast(data.blocked ? 'Slot bloccati.' : `Prenotato ${bookingText(data)}.`, 'ok');
+    }
+    ui.sel = null;
     save();
-    toast(`Prenotato ${courtName(courtId)} alle ${start}`, 'ok');
+  }
+
+  function deleteBooking(id) {
+    const s = S(), b = s.bookings.find(x => x.id === id);
+    if (!b) return;
+    if (!confirm(`Cancellare ${b.blocked ? 'il blocco' : 'la prenotazione'} ${bookingText(b)}?`)) return;
+    s.bookings = s.bookings.filter(x => x.id !== id);
+    notifyBooking(b, `cancellata (${bookingText(b)})`);
+    if (ui.sel && ui.sel.editId === id) ui.sel = null;
+    save();
+    toast('Prenotazione cancellata.');
+  }
+
+  // Chi cambia una prenotazione altrui avvisa il titolare; l'utente che cambia la propria avvisa gli amministratori.
+  function notifyBooking(b, what) {
+    const u = me();
+    if (!b.userId || b.blocked) return;
+    if (b.userId !== u.id) window.Cloud.notify(b.userId, `La tua prenotazione è stata ${what} dall’amministratore ${u.nome} ${u.cognome}.`);
+    else if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} ha ${what.startsWith('modificata') ? 'modificato' : 'cancellato'} una prenotazione: ${what.replace(/^(modificata|cancellata):? ?/, '')}`);
+  }
+
+  // Scheda di un campo in Amministrazione: nome, visibilità e orari per ogni giorno.
+  function courtForm(c) {
+    const opt = v => HALF_HOURS.map(h => `<option ${h === v ? 'selected' : ''}>${h}</option>`).join('');
+    return `<form data-form="court" class="court-form"><input type="hidden" name="id" value="${c.id}">
+      <div class="row"><label>Nome del campo<input name="nome" value="${esc(c.nome)}" required></label>
+        <label class="check"><input type="checkbox" name="visibile" ${c.visibile ? 'checked' : ''}> Visibile e prenotabile</label></div>
+      <table class="hours"><thead><tr><th>Giorno</th><th>Aperto</th><th>Dalle</th><th>Alle</th></tr></thead><tbody>
+      ${[1, 2, 3, 4, 5, 6, 7].map(dd => { const o = c.orari[dd]; return `<tr><td>${DAYS[dd]}</td>
+        <td><input type="checkbox" name="aperto${dd}" ${o.aperto ? 'checked' : ''} aria-label="${DAYS[dd]} aperto"></td>
+        <td><select name="apre${dd}" aria-label="${DAYS[dd]} apre">${opt(o.apre)}</select></td>
+        <td><select name="chiude${dd}" aria-label="${DAYS[dd]} chiude">${opt(o.chiude)}</select></td></tr>`; }).join('')}
+      </tbody></table>
+      <div class="actions tight">
+        <button type="button" class="btn small" data-action="court-copy">Copia gli orari del lunedì su tutti i giorni</button>
+        <button type="button" class="btn small danger" data-action="court-delete" data-id="${c.id}">${icon('trash')} Elimina campo</button>
+        <button class="btn small primary">Salva campo</button>
+      </div></form>`;
   }
 
   // ---------- tornei ----------
@@ -943,9 +1109,8 @@ const App = (() => {
           <h2>${icon('building')} Circolo e prenotazioni</h2>
           <form data-form="settings">
             <label>Nome del circolo<input name="nome" value="${esc(st.nome)}"></label>
-            <div class="row"><label>Apertura<input type="time" name="apertura" value="${st.apertura}"></label><label>Chiusura<input type="time" name="chiusura" value="${st.chiusura}"></label></div>
             <div class="row">
-              <label>Durata slot<select name="slotMin">${[30, 45, 60, 90, 120].map(m => `<option value="${m}" ${m == st.slotMin ? 'selected' : ''}>${m} min</option>`).join('')}</select></label>
+              <label>Durata massima di una prenotazione<select name="maxOre">${[1, 1.5, 2, 2.5, 3, 4].map(h => `<option value="${h}" ${h == st.maxOre ? 'selected' : ''}>${String(h).replace('.', ',')} ${h === 1 ? 'ora' : 'ore'}</option>`).join('')}</select></label>
               <label>Max prenotazioni/giorno<input type="number" min="1" name="maxGiorno" value="${st.maxGiorno}"></label>
               <label>Giorni di anticipo<input type="number" min="1" name="giorniAnticipo" value="${st.giorniAnticipo}"></label>
             </div>
@@ -955,10 +1120,10 @@ const App = (() => {
         </section>
         <section class="card">
           <h2>${icon('layout-grid')} Campi</h2>
-          <div class="list">${s.courts.map(c => `<div class="list-item"><input value="${esc(c.nome)}" data-change="court-name" data-id="${c.id}" aria-label="Nome campo">
-            <button class="btn small danger" data-action="court-delete" data-id="${c.id}" aria-label="Elimina">${icon('trash')}</button></div>`).join('')}</div>
+          <p class="muted small">Per ogni campo: nome, visibilità (i campi nascosti non sono prenotabili) e orari di apertura giorno per giorno. Si prenota a mezz’ore.</p>
+          ${s.courts.map(courtForm).join('')}
           <div class="actions"><button class="btn" data-action="court-add">${icon('plus')} Aggiungi campo</button></div>
-          <p class="muted small">Per bloccare un campo (manutenzione, lezioni, eventi) apri la pagina Prenota e tocca uno slot libero.</p>
+          <p class="muted small">Per bloccare degli slot (manutenzione, lezioni, eventi) vai su Prenota, seleziona gli slot e scrivi il motivo nel riepilogo.</p>
         </section>
         <section class="card">
           <h2>${icon('list-numbers')} Tipologie di torneo e punti</h2>
@@ -1089,32 +1254,32 @@ const App = (() => {
     'auth-tab': d => { ui.authTab = d.tab; render(); },
 
     day: d => { ui.date = addDays(ui.date, Number(d.delta)); render(); },
-    book: d => {
-      const u = me(), s = S();
-      if (!u) return goProfileForLogin('Accedi o registrati per prenotare.');
-      if (needVerified()) return;
-      if (isAdmin()) {
-        openDialog(`
-          <form data-form="admin-book"><input type="hidden" name="court" value="${d.court}"><input type="hidden" name="start" value="${d.start}">
-            <h2>${esc(courtName(d.court))} · ${fmtDate(ui.date)} ${d.start}</h2>
-            <label>Prenota per<select name="user"><option value="${u.id}">Me stesso</option>${playerOptions(x => x.id !== u.id)}</select></label>
-            <label>Oppure blocca lo slot con motivo<input name="blocked" placeholder="Es. manutenzione, lezione, evento"></label>
-            <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Conferma</button></div>
-          </form>`);
-        return;
-      }
-      const mineToday = s.bookings.filter(b => b.userId === u.id && b.date === ui.date).length;
-      if (mineToday >= Number(s.settings.maxGiorno)) return toast(`Hai già ${mineToday} prenotazioni in questo giorno (massimo ${s.settings.maxGiorno}).`, 'err');
-      if (!confirm(`Prenotare ${courtName(d.court)} ${fmtDate(ui.date)} dalle ${d.start} alle ${endOf(d.start)}?`)) return;
-      book(d.court, d.start, u.id);
+    slot: d => {
+      if (!me()) return goProfileForLogin('Accedi o registrati per prenotare.');
+      slotClick(d.court, d.t);
     },
-    'booking-cancel': d => {
-      const s = S(), b = s.bookings.find(x => x.id === d.id);
+    'sel-clear': () => { ui.sel = null; render(); },
+    'sel-shorter': () => { const x = ui.sel; if (x && toMin(x.to) - toMin(x.from) > 30) { x.to = addMin(x.to, -30); render(); } },
+    'sel-longer': () => { const x = ui.sel; if (x && selFree(x.courtId, x.date, x.from, addMin(x.to, 30), x.editId)) { x.to = addMin(x.to, 30); render(); } },
+    'booking-open': d => {
+      const b = S().bookings.find(x => x.id === d.id);
       if (!b) return;
-      if (!confirm(b.blocked ? 'Sbloccare lo slot?' : 'Annullare la prenotazione?')) return;
-      s.bookings = s.bookings.filter(x => x.id !== d.id);
-      save();
-      toast(b.blocked ? 'Slot sbloccato.' : 'Prenotazione annullata.');
+      ui.sel = { courtId: b.courtId, date: b.date, from: b.from, to: b.to, editId: b.id, userId: b.userId, blocked: b.blocked || '' };
+      ui.date = b.date;
+      if (!location.hash.startsWith('#/prenota')) location.hash = '#/prenota'; else render();
+      setTimeout(() => { const el = document.querySelector('.book-summary'); if (el && window.innerWidth < 900) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
+    },
+    'booking-confirm': () => confirmBooking(),
+    'booking-delete': d => deleteBooking(d.id),
+    'notice-dismiss': d => window.Cloud.dismiss(d.id),
+    'court-copy': (d, el) => {
+      const f = el.closest('form');
+      [2, 3, 4, 5, 6, 7].forEach(n => {
+        f.elements['aperto' + n].checked = f.elements.aperto1.checked;
+        f.elements['apre' + n].value = f.elements.apre1.value;
+        f.elements['chiude' + n].value = f.elements.chiude1.value;
+      });
+      toast('Orari copiati: ricordati di salvare il campo.');
     },
 
     'tour-tab': d => { ui.tab[d.id] = d.tab; render(); },
@@ -1263,7 +1428,7 @@ const App = (() => {
       save();
     },
 
-    'court-add': () => { S().courts.push({ id: Store.uid('c'), nome: 'Campo ' + (S().courts.length + 1) }); save(); },
+    'court-add': () => { S().courts.push(Store.normCourt({ id: Store.uid('c'), nome: 'Campo ' + (S().courts.length + 1) })); save(); },
     'court-delete': d => {
       if (!confirm('Eliminare il campo? Le sue prenotazioni verranno cancellate.')) return;
       S().courts = S().courts.filter(c => c.id !== d.id);
@@ -1319,7 +1484,8 @@ const App = (() => {
       Logic.setPoolType(t, Number(el.dataset.pool), el.value);
       save();
     },
-    'court-name': el => { const c = S().courts.find(x => x.id === el.dataset.id); c.nome = el.value.trim() || c.nome; save(); },
+    'sel-user': el => { if (ui.sel) { ui.sel.userId = el.value || null; if (el.value) ui.sel.blocked = ''; render(); } },
+    'sel-blocked': el => { if (ui.sel) { ui.sel.blocked = el.value.trim(); render(); } },
     'user-role': el => { const u = S().users.find(x => x.id === el.dataset.id); u.role = el.value; save(); },
     import: el => {
       const file = el.files[0];
@@ -1366,12 +1532,17 @@ const App = (() => {
       save();
       toast('Dati salvati.', 'ok');
     },
-    'admin-book': v => {
-      const s = S();
-      if (v.blocked.trim()) s.bookings.push({ id: Store.bookingId(ui.date, v.court, v.start), courtId: v.court, date: ui.date, start: v.start, userId: null, blocked: v.blocked.trim() });
-      else { closeDialog(); book(v.court, v.start, v.user); return; }
-      closeDialog();
+    court: (v, f) => {
+      const c = S().courts.find(x => x.id === v.id);
+      const orari = {};
+      for (let dd = 1; dd <= 7; dd++) {
+        const o = { aperto: f.elements['aperto' + dd].checked, apre: v['apre' + dd], chiude: v['chiude' + dd] };
+        if (o.aperto && o.chiude <= o.apre) return toast(`${DAYS[dd]}: l’orario di chiusura deve essere dopo l’apertura.`, 'err');
+        orari[dd] = o;
+      }
+      Object.assign(c, { nome: v.nome.trim() || c.nome, visibile: f.elements.visibile.checked, orari });
       save();
+      toast('Campo salvato.', 'ok');
     },
     tour: (v, f) => {
       const s = S();
@@ -1468,8 +1639,7 @@ const App = (() => {
       save();
     },
     settings: v => {
-      if (v.chiusura <= v.apertura) return toast('L’orario di chiusura deve essere dopo l’apertura.', 'err');
-      Object.assign(S().settings, { nome: v.nome.trim() || 'Pickleball Club', apertura: v.apertura, chiusura: v.chiusura, slotMin: Number(v.slotMin), maxGiorno: Number(v.maxGiorno) || 1, giorniAnticipo: Number(v.giorniAnticipo) || 1, avviso: v.avviso.trim() });
+      Object.assign(S().settings, { nome: v.nome.trim() || 'Pickleball Club', maxOre: Number(v.maxOre) || 2, maxGiorno: Number(v.maxGiorno) || 1, giorniAnticipo: Number(v.giorniAnticipo) || 1, avviso: v.avviso.trim() });
       save();
       toast('Impostazioni salvate.', 'ok');
     },
@@ -1487,7 +1657,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'book', 'booking-cancel', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {

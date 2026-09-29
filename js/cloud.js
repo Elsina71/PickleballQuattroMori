@@ -5,13 +5,14 @@
 //   players/{id}         nome, cognome, sesso (pubblico; ognuno modifica il proprio)
 //   users/{uid}          email, telefono, stile grafico (privato: l'interessato e gli admin)
 //   admins/{uid}         amministratori
-//   bookings/{data_campo_ora}  prenotazioni e blocchi dei campi
+//   bookings/{data_campo_ora}  un documento per ogni mezz'ora prenotata (gid = prenotazione di appartenenza)
+//   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
-  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, query, where
+  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -42,7 +43,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
+const raw = { settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
 
@@ -61,7 +62,7 @@ function rebuild() {
   const st = Store.state;
   const set = raw.settings || {};
   st.settings = Object.assign(Store.defaultSettings(), set.settings || {});
-  st.courts = set.courts || [];
+  st.courts = (set.courts || []).map(Store.normCourt);
   st.categories = set.categories || [];
   st.users = Object.entries(raw.players).map(([id, p]) => {
     const priv = raw.users[id] || {};
@@ -71,7 +72,14 @@ function rebuild() {
       role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin' : 'user'
     };
   });
-  st.bookings = Object.entries(raw.bookings).map(([id, b]) => ({ id, courtId: b.courtId, date: b.date, start: b.start, userId: b.userId || null, blocked: b.blocked || '' }));
+  // Gli slot della stessa prenotazione (gid) si riuniscono in un'unica prenotazione dalle "from" alle "to".
+  const groups = {};
+  Object.entries(raw.bookings).forEach(([id, b]) => {
+    const gid = b.gid || id;
+    groups[gid] = groups[gid] || { id: gid, courtId: b.courtId, date: b.date, from: b.from || b.start, to: b.to || addMin(b.start, 30), userId: b.userId || null, blocked: b.blocked || '' };
+  });
+  st.bookings = Object.values(groups);
+  st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
   const entries = Object.entries(raw.entries).map(([id, e]) => ({ id, tid: e.tid, p1: e.p1, p2: e.p2 || null })).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -92,6 +100,7 @@ function listen(name, ref, apply) {
 }
 
 const byId = snap => Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+const addMin = (hm, n) => { const [h, m] = hm.split(':').map(Number), t = h * 60 + m + n; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const todayKey = () => new Date().toLocaleDateString('sv');
 
 listen('settings', doc(db, 'data', 'settings'), s => { raw.settings = s.exists() ? JSON.parse(s.data().json) : null; });
@@ -113,6 +122,7 @@ onAuthStateChanged(auth, async u => {
   isAdmin = false;
   raw.users = {};
   raw.admins = new Set();
+  raw.notifiche = {};
   if (u) {
     isAdmin = isMain(u.uid);
     if (!isAdmin) {
@@ -121,8 +131,10 @@ onAuthStateChanged(auth, async u => {
     if (isAdmin) {
       privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); }));
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
+      privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
     } else {
       privUnsubs.push(listen('users', doc(db, 'users', u.uid), s => { raw.users = s.exists() ? { [u.uid]: s.data() } : {}; }));
+      privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', '==', u.uid)), s => { raw.notifiche = byId(s); }));
     }
   }
   rebuild();
@@ -143,7 +155,9 @@ function shapes(st) {
     if (u.role === 'admin' && !isMain(u.id)) d.admins[u.id] = { nome: `${u.nome} ${u.cognome}` };
   });
   st.bookings.forEach(b => {
-    d.bookings[Store.bookingId(b.date, b.courtId, b.start)] = { courtId: b.courtId, date: b.date, start: b.start, userId: b.userId || null, blocked: b.blocked || '' };
+    for (let t = b.from; t < b.to; t = addMin(t, 30)) {
+      d.bookings[Store.slotId(b.date, b.courtId, t)] = { courtId: b.courtId, date: b.date, start: t, from: b.from, to: b.to, gid: b.id, userId: b.userId || null, blocked: b.blocked || '' };
+    }
   });
   st.courses.forEach(c => {
     const { id, iscritti, ...rest } = c;
@@ -221,6 +235,19 @@ async function checkVerified() {
   return user.emailVerified;
 }
 
+// Avviso (prenotazione modificata o cancellata) per un utente o per tutti gli amministratori ("admins").
+function notify(to, text) {
+  if (!user || !to) return;
+  addDoc(collection(db, 'notifiche'), { to, text: text.slice(0, 400), at: Date.now(), by: user.uid }).catch(onError);
+}
+
+function dismiss(id) {
+  delete raw.notifiche[id];
+  rebuild();
+  refresh();
+  deleteDoc(doc(db, 'notifiche', id)).catch(onError);
+}
+
 async function resetPassword(email) {
   try { await sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw authError(e); }
 }
@@ -234,6 +261,8 @@ window.Cloud = {
   checkVerified,
   isMain,
   push,
+  notify,
+  dismiss,
   login,
   register,
   logout: () => signOut(auth),
