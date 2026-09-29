@@ -85,10 +85,10 @@ const App = (() => {
 
   // ---------- temi ----------
 
-  const applyTheme = th => Temi.apply(th);
+  const applyTheme = (th, save) => Temi.apply(th, save);
 
   function themeDialog() {
-    const cur = document.documentElement.dataset.theme || 'moderno';
+    const cur = document.documentElement.dataset.theme || Temi.DEFAULT;
     Temi.loadAll();
     const scroll = $dialog.open ? ($dialog.querySelector('.theme-grid') || {}).scrollTop : 0;
     openDialog(`
@@ -1438,7 +1438,7 @@ const App = (() => {
     'close-dialog': closeDialog,
     theme: themeDialog,
     'set-theme': d => {
-      applyTheme(d.pick);
+      applyTheme(d.pick, true);
       const u = me();
       if (u) { u.tema = d.pick; Store.save(); }
       themeDialog();
@@ -1755,7 +1755,7 @@ const App = (() => {
     },
     register: async (v, f) => {
       try {
-        await Store.register(Object.assign({}, v, { tema: document.documentElement.dataset.theme || 'moderno' }));
+        await Store.register(Object.assign({}, v, { tema: Temi.saved() || '' }));
         toast('Account creato! Controlla la posta per confermare l’email.', 'ok');
         render();
       } catch (e) { formError(f, e.message); }

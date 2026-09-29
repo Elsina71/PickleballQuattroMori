@@ -109,15 +109,21 @@ const Temi = (() => {{
     l.href = 'https://fonts.googleapis.com/css2?' + t.fonts + '&display=swap';
     document.head.appendChild(l);
   }}
-  function apply(k) {{
-    if (!LIST[k]) k = 'moderno';
+  // Tema di partenza per chi apre l'app la prima volta.
+  const DEFAULT = 'kitchen';
+  // save = true solo quando l'utente sceglie un tema (così chi non ha mai scelto vede sempre il tema di partenza).
+  function apply(k, save) {{
+    if (!LIST[k]) k = DEFAULT;
     loadFonts(k);
     document.documentElement.setAttribute('data-theme', k);
-    try {{ localStorage.setItem('pbm-theme', k); }} catch (e) {{ /* ignora */ }}
+    if (save) try {{ localStorage.setItem('pbm-tema', k); }} catch (e) {{ /* ignora */ }}
     return k;
   }}
+  function saved() {{
+    try {{ return localStorage.getItem('pbm-tema'); }} catch (e) {{ return null; }}
+  }}
   const loadAll = () => Object.keys(LIST).forEach(loadFonts);
-  return {{ LIST, apply, loadFonts, loadAll }};
+  return {{ LIST, DEFAULT, apply, saved, loadFonts, loadAll }};
 }})();
 """
 open(root+'js/temi.js','w').write(js)

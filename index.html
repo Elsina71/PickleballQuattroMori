@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it" data-theme="moderno">
+<html lang="it" data-theme="kitchen">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,7 +15,7 @@
   <script src="js/temi.js"></script>
   <script>
     // Stile grafico scelto su questo dispositivo (applicato subito, prima del caricamento dell'app).
-    try { Temi.apply(localStorage.getItem('pbm-theme') || 'moderno'); } catch (e) {}
+    try { Temi.apply(Temi.saved() || Temi.DEFAULT); } catch (e) {}
   </script>
 </head>
 <body>
