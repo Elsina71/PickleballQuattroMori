@@ -833,12 +833,30 @@ const Logic = (() => {
     return out;
   }
 
+  // Categorie del ranking interno. Ogni torneo appartiene a una sola categoria (disciplina + genere);
+  // le classifiche generali (maschile/femminile) sommano tutti i tornei, Open compresi.
+  const RANK_CATS = {
+    generale_m: 'Generale maschile', generale_f: 'Generale femminile',
+    sm: 'Singolare maschile', sf: 'Singolare femminile',
+    dm: 'Doppio maschile', df: 'Doppio femminile', dx: 'Doppio misto', open: 'Open'
+  };
+
+  function rankCat(t) {
+    if (t.genere === 'open') return 'open';
+    const doppio = t.disciplina === 'doppio' || isIndividual(t.formato) || t.formato === 'americana_tempo';
+    if (!doppio) return t.genere === 'M' ? 'sm' : t.genere === 'F' ? 'sf' : 'open';
+    return t.genere === 'M' ? 'dm' : t.genere === 'F' ? 'df' : 'dx';
+  }
+
   // Classifica sociale per giocatore (solo tornei con punti in palio).
+  // filter.cat: una chiave di RANK_CATS (vuota = tutti i tornei); filter.categoriaId: tabella punti.
   function ranking(state, filter) {
     const rows = {};
+    const cat = filter.cat || '';
+    const general = cat.startsWith('generale_');
     state.tournaments
       .filter(t => t.closed && givesPoints(state, t) && (!filter.categoriaId || t.categoriaId === filter.categoriaId)
-        && (!filter.disciplina || t.disciplina === filter.disciplina))
+        && (!cat || general || rankCat(t) === cat))
       .forEach(t => {
         const pp = playerPlaces(t);
         if (!pp) return;
@@ -850,15 +868,40 @@ const Logic = (() => {
         });
       });
     let list = Object.values(rows);
-    if (filter.sesso) list = list.filter(r => { const u = state.users.find(x => x.id === r.id); return u && u.sesso === filter.sesso; });
+    const sesso = filter.sesso || (cat === 'generale_m' ? 'M' : cat === 'generale_f' ? 'F' : '');
+    if (sesso) list = list.filter(u => { const x = state.users.find(y => y.id === u.id); return x && x.sesso === sesso; });
     return list.sort((x, y) => y.total - x.total || (x.best || 999) - (y.best || 999));
   }
 
   // Punti di ranking attuali per giocatore (per ordinare le teste di serie).
   function rankMap(state, t) {
     const out = {};
-    ranking(state, { categoriaId: t.categoriaId, disciplina: t.disciplina }).forEach(r => { out[r.id] = r.total; });
+    const cat = rankCat(t);
+    ranking(state, { cat: cat === 'open' ? '' : cat }).forEach(r => { out[r.id] = r.total; });
     return out;
+  }
+
+  // Riepilogo del giocatore: posizione e punti in ogni classifica in cui compare.
+  function playerSummary(state, uid) {
+    const out = {};
+    Object.keys(RANK_CATS).forEach(cat => {
+      const list = ranking(state, { cat });
+      const i = list.findIndex(r => r.id === uid);
+      if (i >= 0) out[cat] = { pos: i + 1, of: list.length, total: list[i].total, events: list[i].events };
+    });
+    return out;
+  }
+
+  // Medagliere (podi) e numero di tornei conclusi giocati.
+  function medals(state, uid) {
+    const m = { oro: 0, argento: 0, bronzo: 0, tornei: 0 };
+    state.tournaments.filter(t => t.closed).forEach(t => {
+      const pp = playerPlaces(t);
+      if (!pp || pp[uid] == null) return;
+      m.tornei++;
+      if (pp[uid] === 1) m.oro++; else if (pp[uid] === 2) m.argento++; else if (pp[uid] === 3) m.bronzo++;
+    });
+    return m;
   }
 
   function playerHistory(state, uid) {
@@ -879,6 +922,7 @@ const Logic = (() => {
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
     tempoMatches, tempoComplete, tempoStandings,
     fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
+    RANK_CATS, rankCat, playerSummary, medals,
     tablePoints, pointsRows, givesPoints, entryPoints, playerPoints, entryPlayers, ranking, rankMap, playerHistory
   };
 })();

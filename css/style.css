@@ -518,3 +518,19 @@ table.hours select { padding: 4px 6px; font-size: .85rem; }
 }
 .bands button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
 .bands button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* premi */
+.rank-tabs { margin-top: 14px; }
+td.badges { white-space: nowrap; }
+.pb { display: inline-block; margin-right: 4px; font-size: .95rem; }
+.premi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin: 8px 0 4px; }
+.premio { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 4px); background: var(--surface-2); }
+.premio.fedelta { border-color: var(--accent); }
+.big-icons { font-size: 1.6rem; line-height: 1.1; min-width: 44px; text-align: center; word-break: break-all; }
+.lv0 { filter: grayscale(1); opacity: .45; }
+.lv1 { filter: sepia(1) hue-rotate(-20deg) saturate(2.2) brightness(.8); }
+.lv2 { filter: grayscale(1) brightness(1.2); }
+.lv4 { filter: hue-rotate(160deg) saturate(.6) brightness(1.2); }
+.lv5 { filter: hue-rotate(170deg) saturate(2) brightness(1.3); text-shadow: 0 0 8px #7dd3fc; }
+.star-unit { margin-right: 2px; }
+.big-icons.medals { display: flex; flex-direction: column; font-size: 1rem; white-space: nowrap; text-align: left; }

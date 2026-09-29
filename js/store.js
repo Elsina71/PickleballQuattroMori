@@ -5,7 +5,7 @@ const Store = (() => {
   }
 
   function defaultSettings() {
-    return { nome: 'Pickleball Quattro Mori', maxGiorno: 2, maxOre: 2, giorniAnticipo: 7, avviso: '' };
+    return { nome: 'Pickleball Quattro Mori', maxGiorno: 2, maxOre: 2, giorniAnticipo: 7, avviso: '', premi: null };
   }
 
   // Campo: nome, visibile (prenotabile) e orari di apertura per giorno della settimana (1 = lunedì … 7 = domenica).

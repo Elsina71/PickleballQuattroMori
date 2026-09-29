@@ -50,7 +50,7 @@ service cloud.firestore {
     // Un documento per ogni mezz'ora prenotata (campo/giorno/ora): se lo slot è già occupato
     // da un altro la creazione è rifiutata. Ognuno può modificare e cancellare solo i propri slot.
     function validSlot(id) {
-      return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked'])
+      return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked', 'first'])
         && id == data().date + '_' + data().courtId + '_' + data().start
         && data().from <= data().start && data().start < data().to
         && data().userId == request.auth.uid && data().blocked == '';

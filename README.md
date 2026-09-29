@@ -63,6 +63,11 @@ dati di esempio (non toccano gli account registrati).
 - **Classifica sociale** (interna al circolo): per ogni torneo si sceglie se **non assegna punti**, se usa la
   tabella di una **tipologia** oppure una **tabella personalizzata**; punti del piazzamento × coefficiente.
   I punti delle tabelle sono **di coppia**: nel doppio (anche americana e fantasma) ogni giocatore ne riceve **metà**.
+- **Ranking interno per categoria**: Generale maschile e femminile (tutti i tornei, Open compresi), Singolare
+  maschile/femminile, Doppio maschile/femminile/misto, Open; nella scheda del giocatore totale e classifiche parziali.
+- **Premi**: fedeltà (prenotazioni giocate → ⭐ stelle, 10 stelle = ☄️ cometa, 10 comete = 🪐 pianeta, poi ☀️ e 🌌; soglie
+  decise dall'admin), medagliere 🥇🥈🥉 automatico sui podi, 🏆 trofei per punti e 🏓 racchette per tornei giocati
+  (livelli Bronzo → Diamante, soglie decise dall'admin).
 - **Corsi e lezioni**: creazione, promozione in home (“in evidenza”), iscrizione online con posti limitati.
 - **Stili grafici** a scelta di ogni utente: Moderno, Funny, Semplice, Notte.
 

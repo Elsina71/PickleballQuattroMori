@@ -12,7 +12,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
-  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where
+  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where, getCountFromServer
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -156,7 +156,7 @@ function shapes(st) {
   });
   st.bookings.forEach(b => {
     for (let t = b.from; t < b.to; t = addMin(t, 30)) {
-      d.bookings[Store.slotId(b.date, b.courtId, t)] = { courtId: b.courtId, date: b.date, start: t, from: b.from, to: b.to, gid: b.id, userId: b.userId || null, blocked: b.blocked || '' };
+      d.bookings[Store.slotId(b.date, b.courtId, t)] = { courtId: b.courtId, date: b.date, start: t, from: b.from, to: b.to, gid: b.id, userId: b.userId || null, blocked: b.blocked || '', first: t === b.from };
     }
   });
   st.courses.forEach(c => {
@@ -235,6 +235,13 @@ async function checkVerified() {
   return user.emailVerified;
 }
 
+// Numero di prenotazioni di un utente (tutte, anche future): si conta solo il primo slot di ciascuna.
+// Costa una sola lettura ogni 1000 prenotazioni.
+async function countBookings(uid) {
+  const snap = await getCountFromServer(query(collection(db, 'bookings'), where('userId', '==', uid), where('first', '==', true)));
+  return snap.data().count;
+}
+
 // Avviso (prenotazione modificata o cancellata) per un utente o per tutti gli amministratori ("admins").
 function notify(to, text) {
   if (!user || !to) return;
@@ -263,6 +270,7 @@ window.Cloud = {
   push,
   notify,
   dismiss,
+  countBookings,
   login,
   register,
   logout: () => signOut(auth),

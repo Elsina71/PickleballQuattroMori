@@ -44,7 +44,7 @@ const App = (() => {
   // Iscrizione a coppie fisse (doppio classico); americana e fantasma sono individuali.
   const isPairs = t => t.disciplina === 'doppio' && !Logic.individualEntry(t);
 
-  const ui = { sel: null, date: todayKey(), tab: {}, rank: { categoriaId: '', disciplina: '', sesso: '' }, authTab: 'login' };
+  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, authTab: 'login' };
 
   function userName(id) {
     const u = S().users.find(x => x.id === id);
@@ -993,36 +993,88 @@ const App = (() => {
   function viewRanking() {
     const s = S(), f = ui.rank;
     const list = Logic.ranking(s, f);
-    const sel = (name, obj, val, all) => `<label>${name}<select data-change="rank" data-key="${all}">
-      <option value="">Tutte</option>${Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+    const tabs = Object.entries(Logic.RANK_CATS).map(([k, l]) => `<button class="${k === f.cat ? 'on' : ''}" data-action="rank-cat" data-cat="${k}">${l}</button>`).join('');
+    const tables = Object.assign(Object.fromEntries(s.categories.map(c => [c.id, c.nome])), { custom: 'Personalizzate' });
     return `
       <h1>Classifica sociale</h1>
-      <p class="muted">Classifica interna del circolo. Contano solo i tornei con punti in palio: punti del piazzamento × coefficiente.
-        I punti delle tabelle sono di coppia: nel doppio (anche americana e fantasma) ogni giocatore ne riceve metà.</p>
-      <div class="filters">
-        ${sel('Tabella punti', Object.assign(Object.fromEntries(s.categories.map(c => [c.id, c.nome])), { custom: 'Personalizzate' }), f.categoriaId, 'categoriaId')}
-        ${sel('Disciplina', DISCIPLINE, f.disciplina, 'disciplina')}
-        ${sel('Giocatori', { M: 'Uomini', F: 'Donne' }, f.sesso, 'sesso')}
-      </div>
+      <p class="muted">Classifica interna del circolo: punti del piazzamento × coefficiente, solo nei tornei con punti in palio.
+        I punti delle tabelle sono di coppia: nel doppio (anche americana, fantasma e americana a tempo) ogni giocatore ne riceve metà.
+        Le classifiche <strong>generali</strong> sommano tutti i tornei, Open compresi.</p>
+      <nav class="bands rank-tabs" aria-label="Categoria">${tabs}</nav>
+      <div class="filters"><label>Tabella punti<select data-change="rank" data-key="categoriaId">
+        <option value="">Tutte</option>${Object.entries(tables).map(([k, v]) => `<option value="${k}" ${k === f.categoriaId ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
+      <h2>${Logic.RANK_CATS[f.cat]}</h2>
       ${list.length ? `<div class="table-wrap"><table class="standings ranking">
-        <thead><tr><th>#</th><th>Giocatore</th><th>Punti</th><th>Tornei</th><th>Miglior piazz.</th></tr></thead>
+        <thead><tr><th>#</th><th>Giocatore</th><th>Punti</th><th>Tornei</th><th>Miglior piazz.</th><th>Premi</th></tr></thead>
         <tbody>${list.map((r, i) => `<tr class="${i < 3 ? 'medal m' + (i + 1) : ''}"><td>${i + 1}</td>
           <td class="name"><button class="link" data-action="player" data-id="${r.id}">${esc(userName(r.id))}</button></td>
-          <td><strong>${r.total}</strong></td><td>${r.events}</td><td>${r.best}°</td></tr>`).join('')}</tbody>
-      </table></div>` : empty('Nessun punto assegnato: la classifica si popola quando si concludono i tornei.', 'chart-bar')}`;
+          <td><strong>${r.total}</strong></td><td>${r.events}</td><td>${r.best}°</td>
+          <td class="badges">${Premi.perfBadges(s, r.id, generalPoints(r.id))}</td></tr>`).join('')}</tbody>
+      </table></div>` : empty('Nessun punto in questa classifica: si popola quando si concludono i tornei della categoria.', 'chart-bar')}`;
+  }
+
+  // Punti totali del giocatore (classifica generale del suo sesso), usati per i trofei.
+  function generalPoints(uid) {
+    const u = S().users.find(x => x.id === uid);
+    const r = Logic.ranking(S(), { cat: u && u.sesso === 'F' ? 'generale_f' : 'generale_m' }).find(x => x.id === uid);
+    return r ? r.total : 0;
+  }
+
+  // Prenotazioni giocate (concluse e non cancellate): conteggio dal database meno quelle non ancora finite.
+  async function playedBookings(uid) {
+    const total = await window.Cloud.countBookings(uid);
+    const pending = S().bookings.filter(b => b.userId === uid && !isPast(b.date, b.to)).length;
+    const n = Math.max(0, total - pending);
+    ui.counts[uid] = n;
+    return n;
+  }
+
+  // Riquadro premi di un giocatore: stelle (fedeltà), medaglie, trofeo, racchetta.
+  function premiBlock(uid, own) {
+    const s = S(), m = Logic.medals(s, uid), pts = generalPoints(uid);
+    const tr = Premi.trophy(s, pts), ra = Premi.racket(s, m.tornei);
+    const n = ui.counts[uid];
+    const st = n == null ? null : Premi.stars(s, n);
+    return `<div class="premi" data-premi="${uid}">
+      <div class="premio fedelta"><div class="big-icons">${st ? (st.stelle ? Premi.starIcons(st.stelle) : '☆') : '…'}</div>
+        <div><strong>Fedeltà</strong><br><span class="small">${st ? `${Premi.starLabel(st.stelle)} · ${n} prenotazioni giocate<br><span class="muted">${own ? 'Te ne mancano' : 'Ne mancano'} ${st.mancano} per la prossima stella</span>` : 'calcolo in corso…'}</span></div></div>
+      <div class="premio"><div class="big-icons medals">${m.oro || m.argento || m.bronzo ? `<span>🥇${m.oro}</span><span>🥈${m.argento}</span><span>🥉${m.bronzo}</span>` : '🎖️'}</div>
+        <div><strong>Medagliere</strong><br><span class="small">${m.oro + m.argento + m.bronzo ? `${m.oro} ori, ${m.argento} argenti, ${m.bronzo} bronzi` : 'nessun podio per ora'}</span></div></div>
+      <div class="premio"><div class="big-icons lv${tr.livello}">🏆</div>
+        <div><strong>Trofeo ${tr.nome || '—'}</strong><br><span class="small">${pts} punti${tr.prossima != null ? ` · prossimo livello a ${tr.prossima}` : ' · livello massimo!'}</span></div></div>
+      <div class="premio"><div class="big-icons lv${ra.livello}">🏓</div>
+        <div><strong>Racchetta ${ra.nome || '—'}</strong><br><span class="small">${m.tornei} tornei giocati${ra.prossima != null ? ` · prossimo livello a ${ra.prossima}` : ' · livello massimo!'}</span></div></div>
+    </div>`;
+  }
+
+  // Carica il conteggio delle prenotazioni e aggiorna il riquadro premi quando arriva.
+  function loadCount(uid) {
+    if (ui.counts[uid] != null || !window.Cloud) return;
+    playedBookings(uid).then(() => {
+      const el = document.querySelector(`[data-premi="${uid}"]`);
+      if (el) el.outerHTML = premiBlock(uid, me() && me().id === uid);
+    }).catch(err => console.error(err));
   }
 
   function playerDialog(id) {
     const u = S().users.find(x => x.id === id);
     if (!u) return;
     const h = Logic.playerHistory(S(), id);
+    const sum = Logic.playerSummary(S(), id);
     openDialog(`
       <h2>${esc(u.nome + ' ' + u.cognome)}</h2>
       <p class="muted">${SESSI[u.sesso] || ''}</p>
+      ${premiBlock(id, false)}
+      <h3>Classifiche</h3>
+      ${Object.keys(sum).length ? `<div class="table-wrap"><table class="standings"><thead><tr><th>Classifica</th><th>Posizione</th><th>Punti</th><th>Tornei</th></tr></thead>
+        <tbody>${Object.entries(sum).map(([k, r]) => `<tr class="${k.startsWith('generale') ? 'q' : ''}"><td class="name">${Logic.RANK_CATS[k]}</td><td><strong>${r.pos}°</strong> <span class="muted small">su ${r.of}</span></td><td>${r.total}</td><td>${r.events}</td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="muted">Nessun punto in classifica.</p>'}
+      <h3>Tornei</h3>
       ${h.length ? `<div class="table-wrap"><table class="standings"><thead><tr><th>Torneo</th><th>Data</th><th>Pos.</th><th>Punti</th></tr></thead>
         <tbody>${h.map(x => `<tr><td class="name"><a href="#/tornei/${x.t.id}" data-action="close-dialog">${esc(x.t.nome)}</a></td><td>${fmtDate(x.t.data)}</td><td>${x.place}°</td><td>${x.pts == null ? '—' : x.pts}</td></tr>`).join('')}</tbody></table></div>`
         : '<p class="muted">Nessun torneo concluso.</p>'}
       <div class="actions"><button type="button" class="btn" data-action="close-dialog">Chiudi</button></div>`);
+    loadCount(id);
   }
 
   // ---------- corsi ----------
@@ -1081,6 +1133,10 @@ const App = (() => {
     return `
       <h1>Ciao ${esc(u.nome)}</h1>
       <p class="muted">${esc(u.email)}${u.role === 'admin' ? ' · <span class="badge live">amministratore</span>' : ''}</p>
+      <section class="card">
+        <h2>${icon('award')} I miei premi</h2>
+        ${premiBlock(u.id, true)}
+      </section>
       <div class="grid two">
         <section class="card">
           <h2>${icon('calendar-event')} Le mie prenotazioni</h2>
@@ -1182,6 +1238,22 @@ const App = (() => {
           <div class="actions"><button class="btn" data-action="category-add">${icon('plus')} Aggiungi tipologia</button></div>
         </section>
         <section class="card">
+          <h2>${icon('award')} Premi fedeltà e performance</h2>
+          ${(() => { const c = Premi.cfg(s); return `<form data-form="premi">
+            <label>Stelle fedeltà: prenotazioni giocate per ogni stella (separate da virgola)<input name="stelle" value="${c.stelle.join(', ')}" placeholder="5, 10, 20, 35, 50"></label>
+            <label>Dopo l’ultima soglia: una stella ogni … prenotazioni<input type="number" min="1" name="passoStelle" value="${c.passoStelle}"></label>
+            <p class="muted small">10 stelle = ☄️ una cometa, 10 comete = 🪐 un pianeta, 10 pianeti = ☀️ un sole, 10 soli = 🌌 una galassia.</p>
+            <label>Trofei (Bronzo, Argento, Oro, Platino, Diamante): punti in classifica generale<input name="trofei" value="${c.trofei.join(', ')}"></label>
+            <label>Racchette (stessi livelli): tornei giocati<input name="racchette" value="${c.racchette.join(', ')}"></label>
+            <p class="muted small">Le medaglie 🥇🥈🥉 si assegnano da sole a ogni podio nei tornei conclusi.</p>
+            <div class="actions"><button class="btn primary">Salva premi</button></div></form>`; })()}
+          <h3>Fedeltà dei giocatori</h3>
+          ${users.filter(u => u.email).length ? `<div class="table-wrap"><table class="standings"><thead><tr><th>Giocatore</th><th>Prenotazioni giocate</th><th>Stelle</th></tr></thead>
+            <tbody>${users.filter(u => u.email).map(u => { const n = ui.counts[u.id]; const st = n == null ? null : Premi.stars(s, n);
+              return `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}</td><td>${n == null ? '—' : n}</td><td>${st ? (st.stelle ? Premi.starIcons(st.stelle) : '—') : ''}</td></tr>`; }).join('')}</tbody></table></div>
+            <div class="actions"><button class="btn" data-action="count-all">${icon('refresh')} Calcola le prenotazioni di tutti</button></div>` : '<p class="muted">Nessun utente registrato.</p>'}
+        </section>
+        <section class="card">
           <h2>${icon('users')} Utenti e giocatori (${users.length})</h2>
           <div class="table-wrap"><table class="standings"><thead><tr><th>Nome</th><th>Account</th><th>Ruolo</th><th></th></tr></thead>
             <tbody>${users.map(u => `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}${u.tel ? `<br><span class="muted small">${esc(u.tel)}</span>` : ''}</td>
@@ -1238,6 +1310,7 @@ const App = (() => {
     if (!Store.ready && page !== 'profilo') html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
     else html = (VIEWS[page] || viewHome)();
+    if (page === 'profilo' && u0 && !u0.pending && Store.ready) setTimeout(() => loadCount(u0.id), 0);
     if (Store.ready || page === 'profilo') html = verifyNotice() + html;
     $app.innerHTML = html;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
@@ -1449,6 +1522,12 @@ const App = (() => {
       save();
     },
     player: d => playerDialog(d.id),
+    'rank-cat': d => { ui.rank.cat = d.cat; render(); },
+    'count-all': async () => {
+      const ids = S().users.filter(u => u.email).map(u => u.id);
+      toast('Calcolo in corso…');
+      try { await Promise.all(ids.map(playedBookings)); render(); toast('Prenotazioni aggiornate.', 'ok'); } catch (e) { cloudError(e); }
+    },
 
     'course-new': () => courseForm(null),
     'course-edit': d => courseForm(S().courses.find(c => c.id === d.id)),
@@ -1696,6 +1775,13 @@ const App = (() => {
       save();
       toast('Impostazioni salvate.', 'ok');
     },
+    premi: v => {
+      const nums = t => String(t || '').split(/[,;\s]+/).map(Number).filter(x => x > 0).sort((a, b) => a - b);
+      S().settings.premi = { stelle: nums(v.stelle), passoStelle: Math.max(1, Number(v.passoStelle) || 1), trofei: nums(v.trofei).slice(0, 5), racchette: nums(v.racchette).slice(0, 5) };
+      ui.counts = Object.assign({}, ui.counts);
+      save();
+      toast('Premi salvati.', 'ok');
+    },
     category: v => {
       Object.assign(S().categories.find(c => c.id === v.id), { nome: v.nome.trim() || 'Tipologia', rows: parseRows(v.rows) });
       save();
@@ -1710,7 +1796,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {
