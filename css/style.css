@@ -534,3 +534,26 @@ td.badges { white-space: nowrap; }
 .lv5 { filter: hue-rotate(170deg) saturate(2) brightness(1.3); text-shadow: 0 0 8px #7dd3fc; }
 .star-unit { margin-right: 2px; }
 .big-icons.medals { display: flex; flex-direction: column; font-size: 1rem; white-space: nowrap; text-align: left; }
+
+/* badge dell'utente al centro dell'header */
+.hdr-badges {
+  margin: 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px;
+  border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25);
+  color: inherit; text-decoration: none; font-size: 1rem; white-space: nowrap; max-width: 46vw; overflow: hidden;
+}
+.hdr-badges:hover { background: rgba(255,255,255,.18); }
+.hdr-badges b { font-size: .75rem; margin: 0 4px 0 1px; }
+.hb-sep { width: 1px; height: 18px; background: rgba(255,255,255,.3); }
+.hb-empty { opacity: .6; }
+:root[data-theme="semplice"] .hdr-badges { background: #f3f3f3; border-color: #ddd; }
+:root[data-theme="semplice"] .hb-sep { background: #ccc; }
+@media (min-width: 861px) { .hdr-badges + .mainnav { margin-left: 0; } }
+@media (max-width: 860px) {
+  .brand-text small { display: none; }
+  .hdr-badges { font-size: .85rem; padding: 4px 10px; gap: 5px; max-width: 42vw; }
+  .top-actions { margin-left: 0; }
+}
+@media (max-width: 860px) {
+  .topbar:has(.hdr-badges:not([hidden])) .brand-text { display: none; }
+  .hdr-badges { max-width: 64vw; }
+}

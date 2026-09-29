@@ -1047,12 +1047,25 @@ const App = (() => {
     </div>`;
   }
 
+  function headerBadges(uid) {
+    const s = S(), m = Logic.medals(s, uid), tr = Premi.trophy(s, generalPoints(uid)), ra = Premi.racket(s, m.tornei);
+    const n = ui.counts[uid], st = n == null ? null : Premi.stars(s, n);
+    const parts = [];
+    parts.push(`<span class="hb-group" title="Fedeltà: ${st ? Premi.starLabel(st.stelle) : '…'}">${st && st.stelle ? Premi.starIcons(st.stelle) : '<span class="hb-empty">☆</span>'}</span>`);
+    if (m.oro + m.argento + m.bronzo) parts.push(`<span class="hb-group" title="Medagliere">${m.oro ? `🥇<b>${m.oro}</b>` : ''}${m.argento ? `🥈<b>${m.argento}</b>` : ''}${m.bronzo ? `🥉<b>${m.bronzo}</b>` : ''}</span>`);
+    if (tr.livello) parts.push(`<span class="hb-group lv${tr.livello}" title="Trofeo ${tr.nome}">🏆</span>`);
+    if (ra.livello) parts.push(`<span class="hb-group lv${ra.livello}" title="Racchetta ${ra.nome}">🏓</span>`);
+    return parts.join('<span class="hb-sep"></span>');
+  }
+
   // Carica il conteggio delle prenotazioni e aggiorna il riquadro premi quando arriva.
   function loadCount(uid) {
     if (ui.counts[uid] != null || !window.Cloud) return;
     playedBookings(uid).then(() => {
       const el = document.querySelector(`[data-premi="${uid}"]`);
       if (el) el.outerHTML = premiBlock(uid, me() && me().id === uid);
+      const hb = document.getElementById('hdrBadges');
+      if (hb && me() && me().id === uid) hb.innerHTML = headerBadges(uid);
     }).catch(err => console.error(err));
   }
 
@@ -1316,6 +1329,13 @@ const App = (() => {
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin(); });
     const u = me();
+    // Badge dell'utente al centro dell'header: stelle fedeltà, medaglie, trofeo, racchetta.
+    const hb = document.getElementById('hdrBadges');
+    hb.hidden = !u || !Store.ready || u.pending;
+    if (!hb.hidden) {
+      hb.innerHTML = headerBadges(u.id);
+      if (ui.counts[u.id] == null) setTimeout(() => loadCount(u.id), 0);
+    }
     const who = document.getElementById('who');
     who.innerHTML = u ? `<span class="avatar">${esc((u.nome[0] || '') + (u.cognome[0] || ''))}</span><span class="lbl">${esc(u.nome)}</span>` : `${icon('login-2')}<span class="lbl">Accedi</span>`;
     document.getElementById('clubName').textContent = S().settings.nome;
