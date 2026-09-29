@@ -230,8 +230,6 @@ const App = (() => {
   // Orari del giorno a mezz'ore, per le select (06:00 – 24:00).
   const HALF_HOURS = Array.from({ length: 37 }, (_, i) => fromMin(360 + i * 30));
 
-  // Primo slot di mezz'ora non ancora iniziato (oggi).
-  const nextHalf = () => { const n = toMin(nowHM()); return fromMin(Math.floor(n / 30) * 30 + 30); };
   const isPast = (date, start) => date < todayKey() || (date === todayKey() && start <= nowHM());
   const courtName = id => { const c = S().courts.find(x => x.id === id); return c ? c.nome : 'Campo eliminato'; };
   const courtHours = (c, date) => { const o = c.orari[dow(date)]; return o && o.aperto && o.apre < o.chiude ? o : null; };
@@ -292,7 +290,7 @@ const App = (() => {
   function summaryPanel() {
     const sel = ui.sel, u = me();
     const legend = `<div class="legend"><span><i class="sw free"></i>Libero</span><span><i class="sw busy"></i>Occupato</span>
-      <span><i class="sw sel"></i>Selezionato</span><span><i class="sw past"></i>Già passato</span><span><i class="sw off"></i>Chiuso / non prenotabile</span></div>`;
+      <span><i class="sw sel"></i>Selezionato</span><span><i class="sw off"></i>Chiuso / non prenotabile</span></div>`;
     if (!sel) {
       return `<h3>${icon('calendar-plus')} La tua prenotazione</h3>
         <p class="muted small">${u ? 'Tocca uno slot <strong>verde</strong> per iniziare, poi gli slot successivi dello stesso campo per allungare la prenotazione (a mezz’ore).' : 'Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.'}</p>${legend}`;
@@ -334,6 +332,9 @@ const App = (() => {
     const starts = open.filter(x => x.h).map(x => x.h.apre), ends = open.filter(x => x.h).map(x => x.h.chiude);
     const rows = [];
     if (starts.length) for (let t = starts.sort()[0]; t < ends.sort().slice(-1)[0]; t = addMin(t, 30)) rows.push(t);
+    // Oggi si mostrano solo gli orari non ancora passati.
+    const allRows = rows.length;
+    if (d === todayKey()) rows.splice(0, rows.length, ...rows.filter(t => !isPast(d, t)));
     const sel = ui.sel && ui.sel.date === d ? ui.sel : null;
     const freeHours = c => { const h = courtHours(c, d); if (!h || !c.visibile) return 0; let n = 0; for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) if (!bookingAt(c.id, d, t) && !isPast(d, t)) n++; return n / 2; };
     // Un riquadro per campo, con gli orari in orizzontale (mezz'ore da sinistra a destra).
@@ -341,12 +342,12 @@ const App = (() => {
       const h = courtHours(c, d);
       const head = `<div class="court-head"><h3>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}</h3>
         <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span>
-        ${h && d === todayKey() && isPast(d, h.apre) && h.chiude > nowHM() ? `<span class="past-note small">${icon('clock')} Oggi: gli orari prima delle ${nextHalf()} sono già passati</span>` : ''}</div>`;
-      if (!h) return `<section class="card court-box closed">${head}</section>`;
+        </div>`;
+      if (!h || !rows.some(t => t >= h.apre && t < h.chiude)) return `<section class="card court-box closed">${head}${h ? '<p class="muted small">Per oggi gli orari di questo campo sono terminati.</p>' : ''}</section>`;
       // Stessa scala oraria per tutti i campi (slot della stessa larghezza, orari allineati in colonna).
       const slots = rows;
       // Riga degli orari: ogni ora intera occupa due mezz'ore.
-      const labels = slots.map((t, k) => (t.endsWith(':00') ? `<span class="tl" style="grid-column:${k + 1} / span ${k + 1 < slots.length ? 2 : 1}">${t}</span>` : '')).join('');
+      const labels = slots.map((t, k) => (t.endsWith(':00') || k === 0 ? `<span class="tl" style="grid-column:${k + 1} / span ${t.endsWith(':00') && k + 1 < slots.length ? 2 : 1}">${t}</span>` : '')).join('');
       const cells = [];
       for (let k = 0; k < slots.length; k++) {
         const t = slots[k], b = bookingAt(c.id, d, t);
@@ -390,7 +391,7 @@ const App = (() => {
       <div class="book-layout">
         <div class="book-grid">
         ${!courts.length ? empty('Nessun campo disponibile. L’amministratore può crearli da Amministrazione → Campi.', 'layout-grid')
-        : !rows.length ? empty('In questa giornata i campi sono chiusi.', 'door-off')
+        : !rows.length ? empty(allRows ? 'Per oggi gli orari dei campi sono terminati: scegli un altro giorno con la freccia qui sopra.' : 'In questa giornata i campi sono chiusi.', 'door-off')
         : courts.map(courtBox).join('')}
         </div>
         <aside class="card book-summary ${ui.sel ? 'active' : 'idle'}">${ui.sel && ui.sel.date !== d ? `<p class="muted small">La selezione è su un altro giorno (${fmtDate(ui.sel.date)}).</p>` : ''}${summaryPanel()}</aside>
