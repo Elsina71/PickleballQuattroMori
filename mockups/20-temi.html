@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Temi grafici · Pickleball Quattro Mori</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Baloo+2:wght@400;600;700&family=Bangers&family=Cinzel:wght@400;600;700&family=Comic+Neue:wght@400;600;700&family=Cormorant+Garamond:wght@400;600;700&family=Fredoka:wght@400;600;700&family=Graduate&family=Inter:wght@400;600;700&family=Lato:wght@400;600;700&family=Lobster&family=Lora:wght@400;600;700&family=Manrope:wght@400;600;700&family=Montserrat:wght@400;600;700&family=Nunito:wght@400;600;700&family=Orbitron:wght@400;600;700&family=Oswald:wght@400;600;700&family=Pacifico&family=Playfair+Display:wght@400;600;700&family=Poppins:wght@400;600;700&family=Press+Start+2P&family=Righteous&family=Rubik:wght@400;600;700&family=Shrikhand&family=Space+Mono:wght@400;600;700&display=swap">
+<style>
+:root{--page:#eceef1;--ink:#1d2330}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--page:#15181d;--ink:#e8ebf0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;padding:24px 16px 48px}
+header.page{max-width:1180px;margin:0 auto 20px}
+header.page h1{margin:0 0 4px;font-size:1.8rem}
+header.page p{margin:0;opacity:.75}
+.grid{max-width:1180px;margin:0 auto;display:grid;gap:22px;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr))}
+figure.theme{margin:0}
+figcaption h2{margin:0;font-size:1.1rem}
+figcaption p{margin:2px 0 8px;font-size:.85rem;opacity:.8}
+figcaption .fonts{font-size:.75rem;opacity:.65}
+.mock{border-radius:16px;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--fb),system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.15);font-size:12px}
+.m-top{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--top);color:var(--top-ink)}
+.m-logo{width:22px;height:22px;border-radius:50%;flex:none;background:radial-gradient(circle at 30% 30%,#0f3d3e 2px,transparent 3px),radial-gradient(circle at 70% 30%,#0f3d3e 2px,transparent 3px),radial-gradient(circle at 50% 55%,#0f3d3e 2px,transparent 3px),radial-gradient(circle at 30% 75%,#0f3d3e 2px,transparent 3px),radial-gradient(circle at 70% 75%,#0f3d3e 2px,transparent 3px),#d4f542}
+.m-brand{font-family:var(--fh),serif;font-size:13px;white-space:nowrap}
+.m-badges{margin:0 auto;padding:2px 9px;border-radius:99px;border:1px solid currentColor;opacity:.9;font-size:11px;white-space:nowrap}
+.m-nav{display:flex;gap:4px}
+.m-nav i{font-style:normal;padding:3px 8px;border-radius:var(--radius);font-weight:600;font-size:11px}
+.m-nav i.on{background:var(--accent);color:var(--accent-ink)}
+.m-page{padding:12px;display:flex;flex-direction:column;gap:10px}
+.m-hero{background:var(--hero);color:var(--hero-ink);border-radius:var(--radius);padding:14px 16px}
+.m-hero small{font-size:9px;font-weight:700;letter-spacing:.1em;opacity:.85}
+.m-hero h3{font-family:var(--fh),serif;font-size:22px;margin:2px 0 8px;line-height:1.15}
+.m-btn{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:5px 12px;border-radius:var(--radius);font-weight:700;font-size:11px}
+.m-btn.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+.m-card,.m-mini{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:9px 11px}
+.m-head{display:flex;justify-content:space-between;align-items:baseline}
+.m-head b{font-family:var(--fh),serif;font-size:13px}
+.m-head small,.m-times{color:var(--muted);font-size:10px}
+.m-times{display:grid;grid-template-columns:repeat(6,1fr);margin:5px 0 3px}
+.m-strip{display:grid;grid-template-columns:repeat(12,1fr);gap:3px}
+.m-strip .s{height:20px;border-radius:calc(var(--radius) / 3);background:var(--free)}
+.m-strip .s.sb{background:var(--busy)}
+.m-strip .s.ss{background:var(--sel)}
+.m-row{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+.m-mini b{font-family:var(--fh),serif;font-size:13px}
+.m-mini p{margin:2px 0 4px;color:var(--muted);font-size:11px}
+.m-img{height:54px;border-radius:calc(var(--radius) / 2);background:var(--hero);display:grid;place-items:center;margin-bottom:6px}
+.m-ball{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(0,0,0,.35) 2px,transparent 3px),radial-gradient(circle at 70% 30%,rgba(0,0,0,.35) 2px,transparent 3px),radial-gradient(circle at 50% 55%,rgba(0,0,0,.35) 2px,transparent 3px),radial-gradient(circle at 30% 75%,rgba(0,0,0,.35) 2px,transparent 3px),radial-gradient(circle at 70% 75%,rgba(0,0,0,.35) 2px,transparent 3px),#d4f542}
+.m-link{color:var(--primary);font-weight:700;font-size:11px}
+.t-aurora .m-link,.t-brutal .m-link{color:var(--text)}
+.m-mini ol{margin:4px 0 0;padding-left:16px;font-size:11px}
+.m-mini li span{display:inline-block;min-width:70px}
+.m-mini li em{font-style:normal;font-weight:700;color:var(--primary)}
+.t-aurora .m-mini li em{color:#fff}
+.t-moderno{--bg:#f3f6f4;--surface:#fff;--text:#0f2324;--muted:#5a6e6f;--border:#dfe7e3;--primary:#0f6e5a;--primary-ink:#fff;--accent:#d4f542;--accent-ink:#0f3d3e;--top:#0f3d3e;--top-ink:#fff;--hero:linear-gradient(135deg,#0f3d3e,#0f6e5a);--hero-ink:#fff;--free:#dff5e3;--busy:#fbe0de;--sel:#ffd23f;--radius:14px;--fh:'Inter';--fb:'Inter'}.t-notte{--bg:#0c1415;--surface:#13201f;--text:#e5efec;--muted:#92a8a3;--border:#243634;--primary:#5fd3b0;--primary-ink:#06201a;--accent:#d4f542;--accent-ink:#0c1415;--top:#0a1111;--top-ink:#e5efec;--hero:linear-gradient(135deg,#0f2e2b,#153a31);--hero-ink:#e5efec;--free:#12351f;--busy:#4a1a18;--sel:#d4a017;--radius:14px;--fh:'Inter';--fb:'Inter'}.t-quattromori{--bg:#faf7f2;--surface:#fff;--text:#1b1b1b;--muted:#6b6b6b;--border:#e6ded3;--primary:#c8102e;--primary-ink:#fff;--accent:#1b1b1b;--accent-ink:#fff;--top:#fff;--top-ink:#1b1b1b;--hero:linear-gradient(90deg,#c8102e 0 12px,#fff 12px);--hero-ink:#1b1b1b;--free:#e7f5ea;--busy:#f7d4d8;--sel:#1b1b1b;--radius:4px;--fh:'Cinzel';--fb:'Lato'}.t-quattromori .m-top{border-bottom:4px solid #c8102e}.t-quattromori .m-hero{border:2px solid #1b1b1b}.t-quattromori .m-hero h3{letter-spacing:.06em}.t-diner{--bg:#fff8ee;--surface:#fff;--text:#1e2a4a;--muted:#6b6f86;--border:#f1d9c2;--primary:#d62839;--primary-ink:#fff;--accent:#5bc0eb;--accent-ink:#1e2a4a;--top:#d62839;--top-ink:#fff;--hero:#1e2a4a;--hero-ink:#fff;--free:#d8f3dc;--busy:#ffccd5;--sel:#ffd23f;--radius:18px;--fh:'Lobster';--fb:'Nunito'}.t-diner .m-top{border-bottom:10px solid transparent;border-image:repeating-linear-gradient(90deg,#111 0 10px,#fff 10px 20px) 10}.t-diner .m-hero h3{color:#ffd23f;text-shadow:0 0 10px #ff4d6d,0 0 2px #fff}.t-diner .m-btn{box-shadow:0 4px 0 #8f1623}.t-varsity{--bg:#f2f0ea;--surface:#fff;--text:#0b1f44;--muted:#5b6275;--border:#d9d4c7;--primary:#b3202a;--primary-ink:#fff;--accent:#0b1f44;--accent-ink:#f2c14e;--top:#0b1f44;--top-ink:#f2c14e;--hero:#b3202a;--hero-ink:#fff;--free:#e3eee3;--busy:#f3d0d2;--sel:#f2c14e;--radius:6px;--fh:'Graduate';--fb:'Oswald'}.t-varsity .m-hero h3{-webkit-text-stroke:1px #0b1f44;text-shadow:3px 3px 0 #0b1f44}.t-varsity .m-hero{background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 12px,transparent 12px 24px)}.t-varsity .m-btn{border:2px solid #0b1f44}.t-funny{--bg:#fff8ec;--surface:#fff;--text:#2b1d4a;--muted:#74698c;--border:#f1dfbd;--primary:#ff5c8a;--primary-ink:#fff;--accent:#ffd23f;--accent-ink:#2b1d4a;--top:#7b4dff;--top-ink:#fff;--hero:linear-gradient(120deg,#7b4dff,#ff5c8a 55%,#ffb03f);--hero-ink:#fff;--free:#dcf7ee;--busy:#ffd6e0;--sel:#ffd23f;--radius:22px;--fh:'Baloo 2';--fb:'Baloo 2'}.t-funny .m-hero h3::after{content:' 🎉'}.t-funny .m-btn{border-radius:99px;box-shadow:0 3px 0 rgba(43,29,74,.2)}.t-tropical{--bg:#fdf6e9;--surface:#fff;--text:#12404a;--muted:#5f7f84;--border:#f0e0c4;--primary:#ff6f59;--primary-ink:#fff;--accent:#2ec4b6;--accent-ink:#fff;--top:#2ec4b6;--top-ink:#fff;--hero:linear-gradient(160deg,#2ec4b6,#3a86ff);--hero-ink:#fff;--free:#d9f5f1;--busy:#ffd5cc;--sel:#ffbe0b;--radius:20px;--fh:'Pacifico';--fb:'Nunito'}.t-tropical .m-hero::after{content:'🌴';position:absolute;right:10px;bottom:4px;font-size:34px}.t-tropical .m-hero{position:relative}.t-neon{--bg:#0d0221;--surface:#1a0b3d;--text:#f5e9ff;--muted:#b39ddb;--border:#3b1f7a;--primary:#ff2a6d;--primary-ink:#fff;--accent:#05d9e8;--accent-ink:#0d0221;--top:#0d0221;--top-ink:#05d9e8;--hero:linear-gradient(180deg,#2d1b69,#ff2a6d);--hero-ink:#fff;--free:#0b3d4a;--busy:#5c0f2e;--sel:#f9c80e;--radius:4px;--fh:'Press Start 2P';--fb:'Orbitron'}.t-neon .m-hero h3{font-size:13px;line-height:1.6;text-shadow:0 0 8px #05d9e8}.t-neon .m-card,.t-neon .m-mini{box-shadow:0 0 0 1px #05d9e8,0 0 14px rgba(5,217,232,.35)}.t-neon .m-strip .s.sf{box-shadow:0 0 6px #05d9e8 inset}.t-pastello{--bg:#fdf4f8;--surface:#fff;--text:#4a3b52;--muted:#8c7b95;--border:#f0dfea;--primary:#b388eb;--primary-ink:#fff;--accent:#ffc8dd;--accent-ink:#4a3b52;--top:#cdb4db;--top-ink:#4a3b52;--hero:linear-gradient(135deg,#ffc8dd,#bde0fe);--hero-ink:#4a3b52;--free:#d8f3dc;--busy:#ffd6e0;--sel:#fff1a8;--radius:24px;--fh:'Fredoka';--fb:'Fredoka'}.t-club{--bg:#f6f1e4;--surface:#fffdf7;--text:#1f3a2e;--muted:#6e7a70;--border:#dfd6bd;--primary:#1f5134;--primary-ink:#f6f1e4;--accent:#b08d57;--accent-ink:#fff;--top:#1f5134;--top-ink:#f6f1e4;--hero:#1f5134;--hero-ink:#f6f1e4;--free:#e4efe2;--busy:#f1d9d2;--sel:#e9d8a6;--radius:2px;--fh:'Playfair Display';--fb:'Lora'}.t-club .m-hero{border:3px double #b08d57}.t-club .m-card,.t-club .m-mini{border:1px solid #b08d57}.t-club .m-hero h3{font-style:italic}.t-fumetto{--bg:#fff3b0;--surface:#fff;--text:#111;--muted:#444;--border:#111;--primary:#e63946;--primary-ink:#fff;--accent:#1d7cf2;--accent-ink:#fff;--top:#111;--top-ink:#ffe66d;--hero:radial-gradient(#ffd23f 20%,transparent 21%) 0 0/10px 10px,#e63946;--hero-ink:#fff;--free:#b7efc5;--busy:#ffadad;--sel:#ffe66d;--radius:10px;--fh:'Bangers';--fb:'Comic Neue'}.t-fumetto .m-card,.t-fumetto .m-mini,.t-fumetto .m-hero,.t-fumetto .m-btn{border:3px solid #111;box-shadow:4px 4px 0 #111}.t-fumetto .m-hero h3{font-size:26px;letter-spacing:.04em;-webkit-text-stroke:1px #111}.t-fumetto .m-strip .s{border:2px solid #111}.t-nordico{--bg:#f7f6f3;--surface:#fff;--text:#2e2e2e;--muted:#8a8780;--border:#e8e5df;--primary:#3d5a80;--primary-ink:#fff;--accent:#e0c9a6;--accent-ink:#2e2e2e;--top:#f7f6f3;--top-ink:#2e2e2e;--hero:#e9e4da;--hero-ink:#2e2e2e;--free:#e3ede6;--busy:#f0dcdc;--sel:#e0c9a6;--radius:12px;--fh:'Manrope';--fb:'Manrope'}.t-nordico .m-top{border-bottom:1px solid #e8e5df}.t-nordico .m-hero h3{font-weight:500}.t-aurora{--bg:linear-gradient(135deg,#667eea,#764ba2 50%,#f093fb);--surface:rgba(255,255,255,.22);--text:#fff;--muted:rgba(255,255,255,.8);--border:rgba(255,255,255,.35);--primary:#fff;--primary-ink:#5b3aa4;--accent:#fff;--accent-ink:#5b3aa4;--top:rgba(255,255,255,.15);--top-ink:#fff;--hero:rgba(255,255,255,.18);--hero-ink:#fff;--free:rgba(134,239,172,.45);--busy:rgba(252,165,165,.55);--sel:rgba(253,224,71,.85);--radius:18px;--fh:'Poppins';--fb:'Poppins'}.t-aurora .m-card,.t-aurora .m-mini,.t-aurora .m-hero,.t-aurora .m-top{backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.35)}.t-energy{--bg:#f2f2f2;--surface:#fff;--text:#111;--muted:#666;--border:#ddd;--primary:#ff5f00;--primary-ink:#fff;--accent:#111;--accent-ink:#ff5f00;--top:#111;--top-ink:#fff;--hero:linear-gradient(115deg,#111 60%,#ff5f00 60%);--hero-ink:#fff;--free:#dcfce7;--busy:#fee2e2;--sel:#ff5f00;--radius:0;--fh:'Anton';--fb:'Oswald'}.t-energy .m-hero h3{font-style:italic;text-transform:uppercase;font-size:24px}.t-energy .m-btn{transform:skew(-10deg);text-transform:uppercase}.t-natura{--bg:#f4f1e6;--surface:#fffdf6;--text:#2f3e1f;--muted:#6b7258;--border:#e2dcc4;--primary:#588157;--primary-ink:#fff;--accent:#e9c46a;--accent-ink:#2f3e1f;--top:#3a5a40;--top-ink:#f4f1e6;--hero:linear-gradient(135deg,#a3b18a,#588157);--hero-ink:#fff;--free:#dde7c7;--busy:#f2d0c4;--sel:#e9c46a;--radius:26px 8px;--fh:'Nunito';--fb:'Nunito'}.t-natura .m-hero::after{content:'🌿';position:absolute;right:10px;top:6px;font-size:28px}.t-natura .m-hero{position:relative}.t-brutal{--bg:#fff;--surface:#fff;--text:#000;--muted:#333;--border:#000;--primary:#000;--primary-ink:#e4ff1a;--accent:#e4ff1a;--accent-ink:#000;--top:#e4ff1a;--top-ink:#000;--hero:#000;--hero-ink:#e4ff1a;--free:#fff;--busy:#000;--sel:#e4ff1a;--radius:0;--fh:'Space Mono';--fb:'Space Mono'}.t-brutal .m-card,.t-brutal .m-mini,.t-brutal .m-top,.t-brutal .m-btn{border:3px solid #000}.t-brutal .m-strip .s{border:2px solid #000}.t-brutal .m-strip .s.sb{background:#000}.t-brutal .m-hero h3{text-transform:uppercase}.t-gold{--bg:#0e0e0e;--surface:#171717;--text:#f1e7d0;--muted:#b5a888;--border:#3a3222;--primary:#d4af37;--primary-ink:#0e0e0e;--accent:#d4af37;--accent-ink:#0e0e0e;--top:#0e0e0e;--top-ink:#d4af37;--hero:linear-gradient(135deg,#1c1c1c,#2b2416);--hero-ink:#f1e7d0;--free:#1f3324;--busy:#3b1d1d;--sel:#d4af37;--radius:2px;--fh:'Cormorant Garamond';--fb:'Montserrat'}.t-gold .m-hero{border:1px solid #d4af37}.t-gold .m-hero h3{letter-spacing:.08em;font-weight:600}.t-gold .m-top{border-bottom:1px solid #d4af37}.t-memphis{--bg:#fffdf5;--surface:#fff;--text:#1a1a2e;--muted:#555;--border:#1a1a2e;--primary:#ff006e;--primary-ink:#fff;--accent:#3a86ff;--accent-ink:#fff;--top:#fb5607;--top-ink:#fff;--hero:repeating-linear-gradient(45deg,#ffbe0b 0 12px,#ff006e 12px 24px,#3a86ff 24px 36px);--hero-ink:#fff;--free:#caffbf;--busy:#ffadad;--sel:#fdffb6;--radius:0 20px;--fh:'Rubik';--fb:'Rubik'}.t-memphis .m-hero h3{background:#1a1a2e;display:table;padding:2px 8px}.t-memphis .m-hero small{background:#1a1a2e;padding:1px 6px}.t-memphis .m-card,.t-memphis .m-mini{border:2px solid #1a1a2e;box-shadow:5px 5px 0 #ffbe0b}.t-seventies{--bg:#fbeedb;--surface:#fff7ea;--text:#4a2c17;--muted:#8a6a4f;--border:#ecd3b0;--primary:#d95d39;--primary-ink:#fff;--accent:#f0a202;--accent-ink:#4a2c17;--top:#4a2c17;--top-ink:#fbeedb;--hero:repeating-linear-gradient(180deg,#d95d39 0 14px,#f18805 14px 28px,#f0a202 28px 42px,#7a9e7e 42px 56px);--hero-ink:#fff;--free:#e3ecd2;--busy:#f5cfc0;--sel:#f0a202;--radius:30px;--fh:'Shrikhand';--fb:'Nunito'}.t-seventies .m-hero h3{text-shadow:3px 3px 0 #4a2c17}.t-oceano{--bg:#eef6fb;--surface:#fff;--text:#0a2540;--muted:#5c7089;--border:#d5e6f2;--primary:#0077b6;--primary-ink:#fff;--accent:#90e0ef;--accent-ink:#03045e;--top:#03045e;--top-ink:#caf0f8;--hero:linear-gradient(180deg,#0077b6,#03045e);--hero-ink:#fff;--free:#d6f5e3;--busy:#fcd5d5;--sel:#ffd166;--radius:16px;--fh:'Righteous';--fb:'Nunito'}.t-oceano .m-hero{position:relative;overflow:hidden}.t-oceano .m-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:16px;background:radial-gradient(circle at 10px -4px,transparent 12px,#eef6fb 13px) 0 0/20px 16px repeat-x}
+</style></head><body>
+<header class="page"><h1>20 temi grafici per Pickleball Quattro Mori</h1>
+<p>Ogni riquadro mostra la stessa parte dell’app (barra con i badge, benvenuto, striscia delle prenotazioni, articolo, classifica) in uno stile diverso. Dimmi i numeri di quelli che ti piacciono.</p></header>
+<main class="grid">
+<figure class="theme">
+  <figcaption><h2>1 · Moderno</h2><p>Quello attuale: verde campo, lime, pulito.</p><p class="fonts">Titoli: <b>Inter</b> · Testo: <b>Inter</b></p></figcaption>
+  <div class="mock t-moderno">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>2 · Notte</h2><p>Scuro e riposante, accenti verde acqua.</p><p class="fonts">Titoli: <b>Inter</b> · Testo: <b>Inter</b></p></figcaption>
+  <div class="mock t-notte">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>3 · Quattro Mori</h2><p>Omaggio alla Sardegna: bianco, rosso bandiera, nero; titoli incisivi.</p><p class="fonts">Titoli: <b>Cinzel</b> · Testo: <b>Lato</b></p></figcaption>
+  <div class="mock t-quattromori">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>4 · American Diner</h2><p>Anni '50: rosso ciliegia, azzurro, scacchi bianchi e neri, insegne al neon.</p><p class="fonts">Titoli: <b>Lobster</b> · Testo: <b>Nunito</b></p></figcaption>
+  <div class="mock t-diner">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>5 · College USA</h2><p>Stile varsity americano: blu navy, rosso, scritte da college e numeri da maglia.</p><p class="fonts">Titoli: <b>Graduate</b> · Testo: <b>Oswald</b></p></figcaption>
+  <div class="mock t-varsity">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>6 · Funny</h2><p>Colori pop, forme morbide, emoji ovunque.</p><p class="fonts">Titoli: <b>Baloo 2</b> · Testo: <b>Baloo 2</b></p></figcaption>
+  <div class="mock t-funny">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>7 · Tropicale</h2><p>Spiaggia e palme: turchese, corallo, sabbia, scritte corsive.</p><p class="fonts">Titoli: <b>Pacifico</b> · Testo: <b>Nunito</b></p></figcaption>
+  <div class="mock t-tropical">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>8 · Neon Arcade</h2><p>Sala giochi anni '80: sfondo notte, rosa e azzurro neon, pixel.</p><p class="fonts">Titoli: <b>Press Start 2P</b> · Testo: <b>Orbitron</b></p></figcaption>
+  <div class="mock t-neon">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>9 · Pastello</h2><p>Dolce e rilassante: rosa cipria, lilla, menta.</p><p class="fonts">Titoli: <b>Fredoka</b> · Testo: <b>Fredoka</b></p></figcaption>
+  <div class="mock t-pastello">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>10 · Tennis Club Vintage</h2><p>Circolo esclusivo: crema, verde bosco, bordi dorati, caratteri con grazie.</p><p class="fonts">Titoli: <b>Playfair Display</b> · Testo: <b>Lora</b></p></figcaption>
+  <div class="mock t-club">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>11 · Fumetto</h2><p>Da cartone animato: bordi neri spessi, giallo, retino, scritte urlate.</p><p class="fonts">Titoli: <b>Bangers</b> · Testo: <b>Comic Neue</b></p></figcaption>
+  <div class="mock t-fumetto">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>12 · Minimal Nordico</h2><p>Essenziale e arioso: grigi caldi, legno chiaro, molto spazio.</p><p class="fonts">Titoli: <b>Manrope</b> · Testo: <b>Manrope</b></p></figcaption>
+  <div class="mock t-nordico">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>13 · Aurora</h2><p>Vetro smerigliato su sfumature viola-azzurre, effetto moderno da app.</p><p class="fonts">Titoli: <b>Poppins</b> · Testo: <b>Poppins</b></p></figcaption>
+  <div class="mock t-aurora">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>14 · Sport Energy</h2><p>Aggressivo e dinamico: nero, arancione, scritte inclinate da sponsor.</p><p class="fonts">Titoli: <b>Anton</b> · Testo: <b>Oswald</b></p></figcaption>
+  <div class="mock t-energy">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>15 · Natura</h2><p>Parco e sole: verdi caldi, terra, forme organiche.</p><p class="fonts">Titoli: <b>Nunito</b> · Testo: <b>Nunito</b></p></figcaption>
+  <div class="mock t-natura">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>16 · Brutalista</h2><p>Grezzo e d'impatto: bianco e nero, giallo acido, caratteri da macchina da scrivere.</p><p class="fonts">Titoli: <b>Space Mono</b> · Testo: <b>Space Mono</b></p></figcaption>
+  <div class="mock t-brutal">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>17 · Lusso</h2><p>Nero e oro, eleganza da club privato.</p><p class="fonts">Titoli: <b>Cormorant Garamond</b> · Testo: <b>Montserrat</b></p></figcaption>
+  <div class="mock t-gold">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>18 · Pop Memphis</h2><p>Anni '80 italiani: forme geometriche, zig-zag e colori a contrasto.</p><p class="fonts">Titoli: <b>Rubik</b> · Testo: <b>Rubik</b></p></figcaption>
+  <div class="mock t-memphis">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>19 · Retro '70</h2><p>Arancio, senape e marrone, arcobaleni e scritte tondeggianti.</p><p class="fonts">Titoli: <b>Shrikhand</b> · Testo: <b>Nunito</b></p></figcaption>
+  <div class="mock t-seventies">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure>
+<figure class="theme">
+  <figcaption><h2>20 · Oceano</h2><p>Profondità marine: blu intenso, schiuma bianca, onde.</p><p class="fonts">Titoli: <b>Righteous</b> · Testo: <b>Nunito</b></p></figcaption>
+  <div class="mock t-oceano">
+    <div class="m-top"><span class="m-logo"></span><b class="m-brand">Quattro Mori</b><span class="m-badges">☄️⭐⭐ | 🥇1 | 🏆</span><span class="m-nav"><i class="on">Home</i><i>Prenota</i><i>Tornei</i></span></div>
+    <div class="m-page">
+      <div class="m-hero"><small>CIAO GIULIA!</small><h3>Pickleball Quattro Mori</h3><span class="m-btn">Prenota un campo</span> <span class="m-btn ghost">Tornei</span></div>
+      <div class="m-card"><div class="m-head"><b>Califfo Central Court</b><small>8 h libere</small></div>
+        <div class="m-times"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span><span>23:00</span></div>
+        <div class="m-strip"><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sb"></span><span class="s sf"></span><span class="s ss"></span><span class="s ss"></span><span class="s sf"></span><span class="s sf"></span><span class="s sf"></span><span class="s sb"></span><span class="s sf"></span></div></div>
+      <div class="m-row">
+        <div class="m-mini art"><div class="m-img"><span class="m-ball"></span></div><b>Torneo di Natale</b><p>Iscrizioni aperte fino al 15 dicembre.</p><span class="m-link">Scopri di più →</span></div>
+        <div class="m-mini rank"><b>Classifica</b><ol><li><span>Elena G.</span><em>65</em></li><li><span>Marco R.</span><em>60</em></li><li><span>Sara R.</span><em>45</em></li></ol></div>
+      </div>
+    </div>
+  </div>
+</figure></main>
+</body></html>

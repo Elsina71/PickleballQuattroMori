@@ -7,6 +7,7 @@
       ".firebaserc",
       "README.md",
       "**/*.bat",
+      "mockups/**",
       "**/.*",
       "**/node_modules/**"
     ],
