@@ -284,7 +284,7 @@ const App = (() => {
     const adminFields = isAdmin() ? `
       <label>Prenotazione per<select name="user" data-change="sel-user"><option value="">${orig ? '—' : 'Me stesso'}</option>${playerOptions(null, sel.userId || (orig ? '' : u.id))}</select></label>
       <label>Oppure blocca con motivo<input name="blocked" value="${esc(sel.blocked || '')}" data-change="sel-blocked" placeholder="Es. manutenzione, lezione"></label>` : '';
-    return `<h3>${icon(orig ? 'pencil' : 'calendar-plus')} ${orig ? 'Modifica prenotazione' : 'Riepilogo'}</h3>
+    return `<h3>${icon(orig ? 'pencil' : 'calendar-plus')} ${orig ? 'Modifica prenotazione' : 'Riepilogo della prenotazione'}</h3><div class="summary-body"><div>
       ${orig ? `<p class="muted small">Prenotazione di <strong>${esc(orig.blocked ? 'blocco: ' + orig.blocked : userName(orig.userId))}</strong>: ${esc(bookingText(orig))}.
         Tocca gli slot per spostarla o cambiarne la durata.</p>` : ''}
       <dl class="summary">
@@ -296,14 +296,14 @@ const App = (() => {
       <div class="actions tight">
         <button class="btn small" data-action="sel-shorter" ${toMin(sel.to) - toMin(sel.from) <= 30 ? 'disabled' : ''}>− 30 min</button>
         <button class="btn small" data-action="sel-longer" ${canLonger ? '' : 'disabled'}>+ 30 min</button>
-      </div>
+      </div></div><div>
       ${adminFields}
       <div class="actions">
         ${orig ? `<button class="btn primary" data-action="booking-confirm" ${changed ? '' : 'disabled'}>${icon('check')} Salva modifiche</button>
           <button class="btn danger" data-action="booking-delete" data-id="${orig.id}">${icon('trash')} Cancella</button>`
         : `<button class="btn primary big wide" data-action="booking-confirm">${icon('check')} Conferma prenotazione</button>`}
         <button class="btn" data-action="sel-clear">${orig ? 'Chiudi' : 'Annulla'}</button>
-      </div>${legend}`;
+      </div></div></div>${legend}`;
   }
 
   function viewBook() {
@@ -317,24 +317,41 @@ const App = (() => {
     if (starts.length) for (let t = starts.sort()[0]; t < ends.sort().slice(-1)[0]; t = addMin(t, 30)) rows.push(t);
     const sel = ui.sel && ui.sel.date === d ? ui.sel : null;
     const freeHours = c => { const h = courtHours(c, d); if (!h || !c.visibile) return 0; let n = 0; for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) if (!bookingAt(c.id, d, t) && !isPast(d, t)) n++; return n / 2; };
-    const skip = {};
-    const cell = (c, t) => {
-      if (skip[c.id] > 0) { skip[c.id]--; return ''; }
-      const h = courtHours(c, d), b = bookingAt(c.id, d, t);
-      const inSel = sel && sel.courtId === c.id && t >= sel.from && t < sel.to;
-      if (b && !(sel && sel.editId === b.id)) {
-        // Prenotazione: un'unica cella rossa che copre tutti i suoi slot di questa giornata.
-        let n = 0;
-        for (let x = t; x < b.to && rows.includes(x); x = addMin(x, 30)) n++;
-        skip[c.id] = n - 1;
-        const mine = u && b.userId === u.id, canOpen = (mine || isAdmin()) && !isPast(d, b.to);
-        const label = b.blocked ? `${icon('lock')} ${esc(b.blocked)}` : mine ? 'Tua prenotazione' : isAdmin() ? esc(userName(b.userId)) : 'Occupato';
-        const inner = `<span>${label}</span><small>${b.from}–${b.to}</small>`;
-        return `<td class="slot busy ${mine ? 'mine' : ''} ${b.blocked ? 'blocked' : ''}" rowspan="${n}">${canOpen ? `<button data-action="booking-open" data-id="${b.id}">${inner}</button>` : `<div>${inner}</div>`}</td>`;
+    // Un riquadro per campo, con gli orari in orizzontale (mezz'ore da sinistra a destra).
+    const courtBox = c => {
+      const h = courtHours(c, d);
+      const head = `<div class="court-head"><h3>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}</h3>
+        <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span></div>`;
+      if (!h) return `<section class="card court-box closed">${head}</section>`;
+      const slots = [];
+      for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) slots.push(t);
+      // Riga degli orari: ogni ora intera occupa due mezz'ore.
+      const labels = slots.map((t, k) => (t.endsWith(':00') ? `<span class="tl" style="grid-column:${k + 1} / span ${k + 1 < slots.length ? 2 : 1}">${t}</span>` : '')).join('');
+      const cells = [];
+      for (let k = 0; k < slots.length; k++) {
+        const t = slots[k], b = bookingAt(c.id, d, t);
+        const inSel = sel && sel.courtId === c.id && t >= sel.from && t < sel.to;
+        if (b && !(sel && sel.editId === b.id)) {
+          // Prenotazione: un unico blocco rosso che copre tutti i suoi slot.
+          let n = 0;
+          while (k + n < slots.length && slots[k + n] < b.to) n++;
+          const mine = u && b.userId === u.id, canOpen = (mine || isAdmin()) && !isPast(d, b.to);
+          const label = b.blocked ? `${icon('lock')} ${esc(b.blocked)}` : mine ? 'Tua' : isAdmin() ? esc(userName(b.userId)) : 'Occupato';
+          // Nelle prenotazioni brevi c'è spazio solo per l'orario (il rosso indica già che è occupato).
+          const inner = n <= 2 && !mine ? `<small>${b.from}–${b.to}</small>` : `<span>${label}</span><small>${b.from}–${b.to}</small>`;
+          cells.push(`<div class="slot busy ${mine ? 'mine' : ''} ${b.blocked ? 'blocked' : ''}" style="grid-column:${k + 1} / span ${n}" title="${b.blocked ? esc(b.blocked) : isAdmin() ? esc(userName(b.userId)) : 'Occupato'} ${b.from}–${b.to}">${canOpen ? `<button data-action="booking-open" data-id="${b.id}">${inner}</button>` : `<div>${inner}</div>`}</div>`);
+          k += n - 1;
+          continue;
+        }
+        const pos = `style="grid-column:${k + 1}"`;
+        if (inSel) cells.push(`<div class="slot sel" ${pos}><button data-action="slot" data-court="${c.id}" data-t="${t}" title="${t}" aria-label="${esc(c.nome)} ${t} selezionato">${t === sel.from ? icon('check') : ''}</button></div>`);
+        else if (isPast(d, t) || d > max || !c.visibile) cells.push(`<div class="slot off" ${pos} title="${t}"></div>`);
+        else cells.push(`<div class="slot free" ${pos}><button data-action="slot" data-court="${c.id}" data-t="${t}" title="${t} – ${addMin(t, 30)}" aria-label="${esc(c.nome)} ${t} libero"></button></div>`);
       }
-      if (inSel) return `<td class="slot sel"><button data-action="slot" data-court="${c.id}" data-t="${t}" aria-label="${esc(c.nome)} ${t} selezionato">${t === sel.from ? `${sel.from}–${sel.to}` : ''}</button></td>`;
-      if (!h || t < h.apre || t >= h.chiude || isPast(d, t) || d > max || !c.visibile) return '<td class="slot off"></td>';
-      return `<td class="slot free"><button data-action="slot" data-court="${c.id}" data-t="${t}" aria-label="${esc(c.nome)} ${t} libero">${t}</button></td>`;
+      return `<section class="card court-box">${head}
+        <div class="strip-wrap"><div class="strip" style="--n:${slots.length}">
+          <div class="strip-labels">${labels}</div><div class="strip-slots">${cells.join('')}</div>
+        </div></div></section>`;
     };
     return `
       ${noticesBlock()}
@@ -351,11 +368,7 @@ const App = (() => {
         <div class="book-grid">
         ${!courts.length ? empty('Nessun campo disponibile. L’amministratore può crearli da Amministrazione → Campi.', 'layout-grid')
         : !rows.length ? empty('In questa giornata i campi sono chiusi.', 'door-off')
-        : `<div class="table-wrap"><table class="booking">
-            <thead><tr><th>Ora</th>${courts.map(c => `<th>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}
-              <small>${courtHours(c, d) ? `${courtHours(c, d).apre}–${courtHours(c, d).chiude} · ${freeHours(c)} h libere` : 'chiuso'}</small></th>`).join('')}</tr></thead>
-            <tbody>${rows.map(t => `<tr class="${t.endsWith(':00') ? 'hour' : ''}"><th>${t}</th>${courts.map(c => cell(c, t)).join('')}</tr>`).join('')}</tbody>
-          </table></div>`}
+        : courts.map(courtBox).join('')}
         </div>
         <aside class="card book-summary ${ui.sel ? 'active' : 'idle'}">${ui.sel && ui.sel.date !== d ? `<p class="muted small">La selezione è su un altro giorno (${fmtDate(ui.sel.date)}).</p>` : ''}${summaryPanel()}</aside>
       </div>
@@ -1267,7 +1280,7 @@ const App = (() => {
       ui.sel = { courtId: b.courtId, date: b.date, from: b.from, to: b.to, editId: b.id, userId: b.userId, blocked: b.blocked || '' };
       ui.date = b.date;
       if (!location.hash.startsWith('#/prenota')) location.hash = '#/prenota'; else render();
-      setTimeout(() => { const el = document.querySelector('.book-summary'); if (el && window.innerWidth < 900) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
+      setTimeout(() => { const el = document.querySelector('.book-summary'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
     },
     'booking-confirm': () => confirmBooking(),
     'booking-delete': d => deleteBooking(d.id),

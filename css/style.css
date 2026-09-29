@@ -415,11 +415,14 @@ legend { font-weight: 700; padding: 0 6px; font-size: .85rem; }
 @media (min-width: 861px) { .toast { bottom: 24px; } }
 
 /* ---------- prenotazioni a mezz'ore ---------- */
-.book-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-.book-summary { position: sticky; top: 76px; }
+.book-layout { display: flex; flex-direction: column; gap: 16px; }
+.book-summary { border: 2px solid var(--primary); }
+.book-summary.idle { border: 1px solid var(--border); }
+@media (min-width: 901px) {
+  .book-summary .summary-body { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(260px, 1fr); gap: 0 24px; align-items: start; }
+}
 .book-summary h3 { margin-bottom: 8px; }
 @media (max-width: 900px) {
-  .book-layout { grid-template-columns: 1fr; }
   .book-summary.idle { position: static; }
   .book-summary.active { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); top: auto; z-index: 5; box-shadow: 0 -6px 24px rgba(0,0,0,.12); }
   .book-summary.active .legend { display: none; }
@@ -473,3 +476,26 @@ dl.summary dd { margin: 0; text-transform: none; }
 table.hours { font-size: .85rem; }
 table.hours td, table.hours th { padding: 4px 6px; }
 table.hours select { padding: 4px 6px; font-size: .85rem; }
+
+/* ---------- campi in orizzontale: un riquadro per campo ---------- */
+.book-grid { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.court-box { padding: 14px 16px; }
+.court-box.closed { opacity: .7; }
+.court-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.court-head h3 { margin: 0; font-size: 1.05rem; }
+.strip-wrap { overflow-x: auto; padding-bottom: 4px; }
+.strip { min-width: calc(var(--n) * 30px); }
+.strip-labels, .strip-slots { display: grid; grid-template-columns: repeat(var(--n), minmax(26px, 1fr)); gap: 3px; }
+.strip-labels { margin-bottom: 3px; font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.strip-labels .tl { border-left: 1px solid var(--border); padding-left: 3px; white-space: nowrap; }
+.strip-slots { grid-auto-rows: 44px; }
+.strip-slots .slot { min-width: 0; }
+.strip-slots .slot.off { border-radius: 6px; }
+.strip-slots .slot button, .strip-slots .slot > div { min-height: 44px; padding: 2px 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.strip-slots .slot.busy span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.strip-slots .slot.free button { color: transparent; }
+@media (max-width: 900px) {
+  .strip { min-width: calc(var(--n) * 38px); }
+}
+.book-grid .court-box { margin: 0; }
+.strip-slots .slot.busy small { font-size: .68rem; }
