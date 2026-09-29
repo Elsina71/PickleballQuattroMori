@@ -70,13 +70,19 @@ dati di esempio (non toccano gli account registrati).
   (livelli Bronzo → Diamante, soglie decise dall'admin).
 - **Spazio editoriale in home**: due articoli “In evidenza” con foto (ridotta e salvata nel database; senza foto una palla da pickleball), titolo, testo e link facoltativo, gestiti in Amministrazione.
 - **Corsi e lezioni**: creazione, promozione in home (“in evidenza”), iscrizione online con posti limitati.
-- **Stili grafici** a scelta di ogni utente: Moderno, Funny, Semplice, Notte.
+- **26 temi grafici** a scelta di ogni utente (pulsante 🎨, salvato nel profilo): colori, caratteri e decorazioni —
+  Moderno, Notte, Quattro Mori, American Diner, College USA, Funny, Tropicale, Neon Arcade, Pastello, Tennis Club Vintage,
+  Fumetto, Minimal Nordico, Aurora, Sport Energy, Natura, Brutalista, Lusso, Pop Memphis, Retro '70, Oceano,
+  Cartoon Classico, Kawaii, Cartoon Avventura, Pro Tour, Kitchen, Semplice. I caratteri si scaricano solo per il tema scelto.
 
 ## Struttura
 
 ```
 index.html        pagina principale
-css/style.css     grafica e temi
+css/style.css     grafica
+css/temi.css      temi grafici (generati)
+js/temi.js        elenco dei temi e caricamento dei caratteri
+mockups/          anteprime dei temi (non pubblicate)
 js/logic.js       regole dei tornei (formule, gironi, tabelloni, americana, piazzamenti, ranking)
 js/store.js       stato dell'app
 js/cloud.js       collegamento a Firebase (dati in tempo reale, accesso)

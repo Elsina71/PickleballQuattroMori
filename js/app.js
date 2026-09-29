@@ -32,12 +32,6 @@ const App = (() => {
   }
   const money = n => (Number(n) ? `€ ${Number(n).toLocaleString('it-IT')}` : 'Gratuito');
 
-  const THEMES = {
-    moderno: { nome: 'Moderno', desc: 'Pulito e deciso, verde campo e blu notte.' },
-    funny: { nome: 'Funny', desc: 'Colori pop, forme morbide ed emoji.' },
-    semplice: { nome: 'Semplice', desc: 'Essenziale, bianco e nero, molto leggibile.' },
-    notte: { nome: 'Notte', desc: 'Scuro, riposante per gli occhi.' }
-  };
   const DISCIPLINE = { singolo: 'Singolo', doppio: 'Doppio' };
   const GENERI = { open: 'Open', M: 'Maschile', F: 'Femminile', misto: 'Misto' };
   const SESSI = { M: 'Uomo', F: 'Donna' };
@@ -91,25 +85,30 @@ const App = (() => {
 
   // ---------- temi ----------
 
-  function applyTheme(th) {
-    if (!THEMES[th]) th = 'moderno';
-    document.documentElement.dataset.theme = th;
-    try { localStorage.setItem('pbm-theme', th); } catch (e) { /* ignora */ }
-  }
+  const applyTheme = th => Temi.apply(th);
 
   function themeDialog() {
     const cur = document.documentElement.dataset.theme || 'moderno';
+    Temi.loadAll();
+    const scroll = $dialog.open ? ($dialog.querySelector('.theme-grid') || {}).scrollTop : 0;
     openDialog(`
       <h2>${icon('palette')} Scegli il tuo stile</h2>
+      <p class="muted small">Colori, caratteri e decorazioni cambiano in tutta l’app. Tocca un tema per provarlo.</p>
       <div class="theme-grid">
-        ${Object.entries(THEMES).map(([k, v]) => `
-          <button type="button" class="theme-card ${k === cur ? 'on' : ''}" data-action="set-theme" data-theme="${k}">
-            <span class="theme-preview" data-preview="${k}"><b></b><i></i><i></i></span>
+        ${Object.entries(Temi.LIST).map(([k, v]) => `
+          <button type="button" class="theme-card ${k === cur ? 'on' : ''}" data-action="set-theme" data-pick="${k}" aria-pressed="${k === cur}">
+            <span class="tp" data-theme="${k}">
+              <span class="tp-top"><i></i><i></i></span>
+              <span class="tp-hero">Aa</span>
+              <span class="tp-slots"><i class="f"></i><i class="f"></i><i class="b"></i><i class="s"></i><i class="f"></i></span>
+            </span>
             <strong>${v.nome}</strong><small>${v.desc}</small>
           </button>`).join('')}
       </div>
       <p class="muted small">${me() ? 'La scelta viene salvata nel tuo profilo.' : 'La scelta vale per questo dispositivo. Accedi per salvarla nel profilo.'}</p>
       <div class="actions"><button type="button" class="btn" data-action="close-dialog">Chiudi</button></div>`);
+    const g = $dialog.querySelector('.theme-grid');
+    if (g && scroll) g.scrollTop = scroll;
   }
 
   // ---------- dialoghi ----------
@@ -1439,9 +1438,9 @@ const App = (() => {
     'close-dialog': closeDialog,
     theme: themeDialog,
     'set-theme': d => {
-      applyTheme(d.theme);
+      applyTheme(d.pick);
       const u = me();
-      if (u) { u.tema = d.theme; Store.save(); }
+      if (u) { u.tema = d.pick; Store.save(); }
       themeDialog();
     },
     logout: async () => { await Store.logout(); toast('Sei uscito.'); location.hash = '#/'; render(); },
