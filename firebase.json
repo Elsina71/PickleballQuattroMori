@@ -8,6 +8,7 @@
       "README.md",
       "**/*.bat",
       "mockups/**",
+      "img/logo-originale.jpg",
       "**/.*",
       "**/node_modules/**"
     ],

@@ -36,6 +36,11 @@ Con gli emulatori Firebase (`firebase emulators:start --only auth,firestore --pr
 e la pagina aperta su `http://localhost:…/?emulatore`. In Amministrazione → Dati si possono caricare
 dati di esempio (non toccano gli account registrati).
 
+## Logo
+
+Logo del Quattro Mori Pickleball Team in `img/` (originale in `img/logo-originale.jpg`, non pubblicato): barra in alto,
+icona del browser, icona per la schermata Home del telefono (`manifest.webmanifest`).
+
 ## Funzioni
 
 - **Utenti**: registrazione (con conferma dell'email), accesso e recupero password; nome, cognome, email, telefono e sesso (serve per i tornei
