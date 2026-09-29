@@ -502,3 +502,10 @@ table.hours select { padding: 4px 6px; font-size: .85rem; }
 .strip-slots .slot.off.past { background: var(--surface-2); background-image: none; border: 1px dashed var(--border); }
 .sw.past { background: var(--surface-2); border: 1px dashed var(--border); }
 .past-note { flex-basis: 100%; color: #b45309; font-weight: 600; }
+
+/* date gg/mm/aaaa */
+.date-field { position: relative; display: inline-flex; align-items: stretch; gap: 6px; width: 100%; }
+.date-field input[data-date] { flex: 1; min-width: 0; }
+.date-field .date-native { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.date-nav .date-field { width: auto; }
+.date-btn { font-variant-numeric: tabular-nums; }

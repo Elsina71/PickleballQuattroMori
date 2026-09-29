@@ -13,6 +13,23 @@ const App = (() => {
   const fmtDate = (d, long) => (d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', long
     ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' }) : '');
   const icon = n => `<i class="ti ti-${n}" aria-hidden="true"></i>`;
+
+  // Date in formato italiano gg/mm/aaaa (i dati restano salvati come AAAA-MM-GG).
+  const itDate = iso => (iso ? iso.split('-').reverse().join('/') : '');
+  function parseItDate(txt) {
+    const m = /^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\s*$/.exec(txt || '');
+    if (!m) return null;
+    const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    const d = new Date(iso + 'T12:00');
+    return !isNaN(d) && d.toLocaleDateString('sv') === iso ? iso : null;
+  }
+  // Campo data: testo gg/mm/aaaa + pulsante che apre il calendario del dispositivo.
+  function dateField(name, iso, opts) {
+    const o = opts || {};
+    return `<span class="date-field"><input type="text" name="${name}" data-date value="${itDate(iso)}" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off" ${o.required ? 'required' : ''}>
+      <input type="date" class="date-native" value="${iso || ''}" data-change="date-native" tabindex="-1" aria-hidden="true" ${o.min ? `min="${o.min}"` : ''}>
+      <button type="button" class="btn icon" data-action="pick-date" aria-label="Apri il calendario">${icon('calendar')}</button></span>`;
+  }
   const money = n => (Number(n) ? `€ ${Number(n).toLocaleString('it-IT')}` : 'Gratuito');
 
   const THEMES = {
@@ -326,8 +343,8 @@ const App = (() => {
         <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span>
         ${h && d === todayKey() && isPast(d, h.apre) && h.chiude > nowHM() ? `<span class="past-note small">${icon('clock')} Oggi: gli orari prima delle ${nextHalf()} sono già passati</span>` : ''}</div>`;
       if (!h) return `<section class="card court-box closed">${head}</section>`;
-      const slots = [];
-      for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) slots.push(t);
+      // Stessa scala oraria per tutti i campi (slot della stessa larghezza, orari allineati in colonna).
+      const slots = rows;
       // Riga degli orari: ogni ora intera occupa due mezz'ore.
       const labels = slots.map((t, k) => (t.endsWith(':00') ? `<span class="tl" style="grid-column:${k + 1} / span ${k + 1 < slots.length ? 2 : 1}">${t}</span>` : '')).join('');
       const cells = [];
@@ -347,6 +364,7 @@ const App = (() => {
           continue;
         }
         const pos = `style="grid-column:${k + 1}"`;
+        if (t < h.apre || t >= h.chiude) { cells.push(`<div class="slot off" ${pos} title="${t} – campo chiuso"></div>`); continue; }
         if (inSel) cells.push(`<div class="slot sel" ${pos}><button data-action="slot" data-court="${c.id}" data-t="${t}" title="${t}" aria-label="${esc(c.nome)} ${t} selezionato">${t === sel.from ? icon('check') : ''}</button></div>`);
         else if (isPast(d, t)) cells.push(`<div class="slot off past" ${pos} title="${t} – orario già passato"></div>`);
         else if (d > max || !c.visibile) cells.push(`<div class="slot off" ${pos} title="${t} – non prenotabile"></div>`);
@@ -364,7 +382,8 @@ const App = (() => {
         massimo ${s.settings.maxOre} ${Number(s.settings.maxOre) === 1 ? 'ora' : 'ore'} per prenotazione · prenotabili fino a ${s.settings.giorniAnticipo} giorni prima.</p>
       <div class="date-nav">
         <button class="btn icon" data-action="day" data-delta="-1" aria-label="Giorno precedente" ${d <= todayKey() ? 'disabled' : ''}>${icon('chevron-left')}</button>
-        <input type="date" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" aria-label="Data">
+        <span class="date-field"><button type="button" class="btn date-btn" data-action="pick-date" aria-label="Scegli la data">${icon('calendar')} ${itDate(d)}</button>
+          <input type="date" class="date-native" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" tabindex="-1" aria-hidden="true"></span>
         <button class="btn icon" data-action="day" data-delta="1" aria-label="Giorno successivo" ${d >= max ? 'disabled' : ''}>${icon('chevron-right')}</button>
         <strong class="date-label">${fmtDate(d, true)}</strong>
       </div>
@@ -834,7 +853,7 @@ const App = (() => {
         <h2>${t ? 'Modifica torneo' : 'Nuovo torneo'}</h2>
         <label>Nome<input name="nome" required value="${esc(t ? t.nome : '')}"></label>
         <div class="row">
-          <label>Data<input type="date" name="data" required value="${t ? t.data : ''}"></label>
+          <label>Data${dateField('data', t ? t.data : '', { required: true })}</label>
           <label>Luogo<input name="luogo" value="${esc(t ? t.luogo : s.settings.nome)}"></label>
         </div>
         <div class="row">
@@ -1020,8 +1039,8 @@ const App = (() => {
         <label>Titolo<input name="titolo" required value="${esc(v.titolo)}"></label>
         <label>Descrizione<textarea name="descrizione" rows="3">${esc(v.descrizione)}</textarea></label>
         <div class="row">
-          <label>Inizio<input type="date" name="inizio" required value="${v.inizio || ''}"></label>
-          <label>Fine<input type="date" name="fine" value="${v.fine || ''}"></label>
+          <label>Inizio${dateField('inizio', v.inizio || '', { required: true })}</label>
+          <label>Fine${dateField('fine', v.fine || '')}</label>
         </div>
         <div class="row">
           <label>Giorni e orario<input name="orario" value="${esc(v.orario)}" placeholder="Mar e Gio 19:00–20:00"></label>
@@ -1276,6 +1295,10 @@ const App = (() => {
       slotClick(d.court, d.t);
     },
     'sel-clear': () => { ui.sel = null; render(); },
+    'pick-date': (d, el) => {
+      const n = el.closest('.date-field').querySelector('.date-native');
+      try { n.showPicker(); } catch (e) { n.focus(); n.click(); }
+    },
     'sel-shorter': () => { const x = ui.sel; if (x && toMin(x.to) - toMin(x.from) > 30) { x.to = addMin(x.to, -30); render(); } },
     'sel-longer': () => { const x = ui.sel; if (x && selFree(x.courtId, x.date, x.from, addMin(x.to, 30), x.editId)) { x.to = addMin(x.to, 30); render(); } },
     'booking-open': d => {
@@ -1494,6 +1517,7 @@ const App = (() => {
 
   const changes = {
     'book-date': el => { if (el.value) { ui.date = el.value; render(); } },
+    'date-native': el => { const t = el.closest('.date-field').querySelector('input[data-date]'); if (t && el.value) t.value = itDate(el.value); },
     rank: el => { ui.rank[el.dataset.key] = el.value; render(); },
     'pool-type': el => {
       const t = tourById(el.dataset.id);
@@ -1700,6 +1724,13 @@ const App = (() => {
     e.preventDefault();
     if (!PUBLIC_FORMS.has(name) && !isAdmin()) return;
     const v = Object.fromEntries(new FormData(f));
+    // Date scritte gg/mm/aaaa -> AAAA-MM-GG.
+    for (const el of f.querySelectorAll('input[data-date]')) {
+      if (!el.value.trim()) { v[el.name] = ''; continue; }
+      const iso = parseItDate(el.value);
+      if (!iso) { formError(f, `Data non valida: scrivi nel formato gg/mm/aaaa (es. ${itDate(todayKey())}).`); el.focus(); return; }
+      v[el.name] = iso;
+    }
     forms[name](v, f);
   });
 
