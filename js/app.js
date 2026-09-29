@@ -221,6 +221,7 @@ const App = (() => {
   // ---------- prenotazioni campi ----------
   // Slot di mezz'ora: verde libero, rosso occupato, giallo selezione. Si prenota per multipli di 30 minuti.
 
+  const BANDS = { tutto: 'Tutto il giorno', mattina: 'Mattina · 8–13', pomeriggio: 'Pomeriggio · 13–18', sera: 'Sera · 18–24' };
   const DAYS = ['', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
   const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
   const fromMin = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
@@ -335,6 +336,14 @@ const App = (() => {
     // Oggi si mostrano solo gli orari non ancora passati.
     const allRows = rows.length;
     if (d === todayKey()) rows.splice(0, rows.length, ...rows.filter(t => !isPast(d, t)));
+    // Fasce orarie (mattina, pomeriggio, sera) quando gli orari sono molti.
+    const inBand = (t, k) => (k === 'mattina' ? t < '13:00' : k === 'pomeriggio' ? t >= '13:00' && t < '18:00' : k === 'sera' ? t >= '18:00' : true);
+    const showBands = rows.length > 12;
+    let band = showBands ? ui.fascia || 'tutto' : 'tutto';
+    if (!rows.some(t => inBand(t, band))) band = 'tutto';
+    const bandsBar = showBands ? `<div class="bands" role="group" aria-label="Fascia oraria">${Object.entries(BANDS).map(([k, l]) =>
+      `<button class="${k === band ? 'on' : ''}" data-action="band" data-band="${k}" ${rows.some(t => inBand(t, k)) ? '' : 'disabled'}>${l}</button>`).join('')}</div>` : '';
+    rows.splice(0, rows.length, ...rows.filter(t => inBand(t, band)));
     const sel = ui.sel && ui.sel.date === d ? ui.sel : null;
     const freeHours = c => { const h = courtHours(c, d); if (!h || !c.visibile) return 0; let n = 0; for (let t = h.apre; t < h.chiude; t = addMin(t, 30)) if (!bookingAt(c.id, d, t) && !isPast(d, t)) n++; return n / 2; };
     // Un riquadro per campo, con gli orari in orizzontale (mezz'ore da sinistra a destra).
@@ -343,7 +352,7 @@ const App = (() => {
       const head = `<div class="court-head"><h3>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}</h3>
         <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span>
         </div>`;
-      if (!h || !rows.some(t => t >= h.apre && t < h.chiude)) return `<section class="card court-box closed">${head}${h ? '<p class="muted small">Per oggi gli orari di questo campo sono terminati.</p>' : ''}</section>`;
+      if (!h || !rows.some(t => t >= h.apre && t < h.chiude)) return `<section class="card court-box closed">${head}${h ? `<p class="muted small">${band !== 'tutto' ? 'Nessun orario di questo campo in questa fascia.' : 'Per oggi gli orari di questo campo sono terminati.'}</p>` : ''}</section>`;
       // Stessa scala oraria per tutti i campi (slot della stessa larghezza, orari allineati in colonna).
       const slots = rows;
       // Riga degli orari: ogni ora intera occupa due mezz'ore.
@@ -388,6 +397,7 @@ const App = (() => {
         <button class="btn icon" data-action="day" data-delta="1" aria-label="Giorno successivo" ${d >= max ? 'disabled' : ''}>${icon('chevron-right')}</button>
         <strong class="date-label">${fmtDate(d, true)}</strong>
       </div>
+      ${bandsBar}
       <div class="book-layout">
         <div class="book-grid">
         ${!courts.length ? empty('Nessun campo disponibile. L’amministratore può crearli da Amministrazione → Campi.', 'layout-grid')
@@ -1296,6 +1306,7 @@ const App = (() => {
       slotClick(d.court, d.t);
     },
     'sel-clear': () => { ui.sel = null; render(); },
+    band: d => { ui.fascia = d.band; render(); },
     'pick-date': (d, el) => {
       const n = el.closest('.date-field').querySelector('.date-native');
       try { n.showPicker(); } catch (e) { n.focus(); n.click(); }
@@ -1699,7 +1710,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {

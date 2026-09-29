@@ -509,3 +509,12 @@ table.hours select { padding: 4px 6px; font-size: .85rem; }
 .date-field .date-native { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .date-nav .date-field { width: auto; }
 .date-btn { font-variant-numeric: tabular-nums; }
+
+/* fasce orarie */
+.bands { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.bands button {
+  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font-weight: 600; cursor: pointer; font-size: .88rem;
+}
+.bands button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.bands button:disabled { opacity: .4; cursor: not-allowed; }
