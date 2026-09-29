@@ -22,7 +22,7 @@ service cloud.firestore {
 
     match /data/{docId} {
       allow read: if true;
-      allow write: if isAdmin() && docId == 'settings';
+      allow write: if isAdmin() && docId in ['settings', 'articoli'];
     }
 
     match /players/{uid} {

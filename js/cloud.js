@@ -2,6 +2,7 @@
 //
 // Raccolte:
 //   data/settings        impostazioni del circolo, campi, tipologie di torneo (pubblico, scrive l'admin)
+//   data/articoli        spazio editoriale della home (due articoli con foto)
 //   players/{id}         nome, cognome, sesso (pubblico; ognuno modifica il proprio)
 //   users/{uid}          email, telefono, stile grafico (privato: l'interessato e gli admin)
 //   admins/{uid}         amministratori
@@ -43,7 +44,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
+const raw = { articoli: null, settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
 
@@ -63,6 +64,7 @@ function rebuild() {
   const set = raw.settings || {};
   st.settings = Object.assign(Store.defaultSettings(), set.settings || {});
   st.courts = (set.courts || []).map(Store.normCourt);
+  st.articoli = raw.articoli || [];
   st.categories = set.categories || [];
   st.users = Object.entries(raw.players).map(([id, p]) => {
     const priv = raw.users[id] || {};
@@ -104,6 +106,7 @@ const addMin = (hm, n) => { const [h, m] = hm.split(':').map(Number), t = h * 60
 const todayKey = () => new Date().toLocaleDateString('sv');
 
 listen('settings', doc(db, 'data', 'settings'), s => { raw.settings = s.exists() ? JSON.parse(s.data().json) : null; });
+listen('articoli', doc(db, 'data', 'articoli'), s => { raw.articoli = s.exists() ? JSON.parse(s.data().json) : null; });
 listen('players', collection(db, 'players'), s => { raw.players = byId(s); });
 listen('courses', collection(db, 'courses'), s => { raw.courses = byId(s); });
 listen('enrollments', collection(db, 'enrollments'), s => { raw.enrollments = byId(s); });
@@ -149,6 +152,7 @@ let last = null;
 function shapes(st) {
   const d = { data: {}, players: {}, users: {}, admins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
   d.data.settings = { json: JSON.stringify({ settings: st.settings, courts: st.courts, categories: st.categories }) };
+  d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
     d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
     if (u.email || u.tel || u.tema) d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };

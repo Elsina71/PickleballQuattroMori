@@ -210,12 +210,75 @@ const App = (() => {
         <div class="hero-ball" aria-hidden="true"></div>
       </section>
       ${s.settings.avviso ? `<div class="notice">${icon('speakerphone')} <span>${esc(s.settings.avviso)}</span></div>` : ''}
+      ${editorialBlock()}
       ${u ? `<section>${sectionHead('Le tue prossime prenotazioni', '<a href="#/profilo">Tutte</a>')}
         ${mine.length ? `<div class="list">${mine.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar')}</section>` : ''}
       <section>${sectionHead('Tornei in programma', '<a href="#/tornei">Tutti</a>')}
         ${next.length ? `<div class="grid">${next.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
       <section>${sectionHead('Corsi e lezioni in evidenza', '<a href="#/corsi">Tutti</a>')}
         ${promo.length ? `<div class="grid">${promo.map(c => courseCard(c, false)).join('')}</div>` : empty('Nessun corso in evidenza.', 'school')}</section>`;
+  }
+
+  // ---------- spazio editoriale della home ----------
+  // Due articoli: foto (altrimenti una palla da pickleball), titolo in grassetto, testo e link facoltativo.
+
+  const ARTICOLI = 2;
+  const articolo = i => Object.assign({ titolo: '', testo: '', foto: '', link: '', linkTesto: '' }, (S().articoli || [])[i] || {});
+  const safeUrl = u => (/^(https?:\/\/|mailto:|tel:|#\/)/i.test(u || '') ? u : u ? 'https://' + u : '');
+  const paragraphs = t => String(t || '').split(/\n\s*\n|\n/).filter(x => x.trim()).map(x => `<p>${esc(x)}</p>`).join('');
+
+  function editorialBlock() {
+    const list = [...Array(ARTICOLI).keys()].map(articolo).filter(a => a.titolo || a.testo);
+    if (!list.length) return '';
+    return `<section>${sectionHead('In evidenza')}<div class="articles">${list.map(a => `
+      <article class="card article">
+        ${a.foto ? `<img class="article-img" src="${esc(a.foto)}" alt="">` : '<div class="article-img ball" aria-hidden="true"><span class="hero-ball"></span></div>'}
+        <div class="article-body">
+          ${a.titolo ? `<h3>${esc(a.titolo)}</h3>` : ''}
+          ${paragraphs(a.testo)}
+          ${a.link ? `<a class="btn small" href="${esc(safeUrl(a.link))}" ${a.link.startsWith('#/') ? '' : 'target="_blank" rel="noopener"'}>${esc(a.linkTesto || 'Scopri di più')} ${icon('arrow-right')}</a>` : ''}
+        </div>
+      </article>`).join('')}</div></section>`;
+  }
+
+  // Foto ridotta (max 1000 px) e compressa in JPEG, salvata direttamente nel database.
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1000 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.8, url = c.toDataURL('image/jpeg', q);
+        while (url.length > 350000 && q > 0.35) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+        URL.revokeObjectURL(img.src);
+        resolve(url);
+      };
+      img.onerror = () => reject(new Error('Immagine non leggibile.'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  function articleForm(i) {
+    const a = articolo(i), foto = ui.artFoto && ui.artFoto[i] != null ? ui.artFoto[i] : a.foto;
+    return `<form data-form="articolo" class="article-form"><input type="hidden" name="i" value="${i}">
+      <h3>Articolo ${i + 1}</h3>
+      <div class="article-edit">
+        <div class="article-thumb">${foto ? `<img src="${esc(foto)}" alt="">` : '<div class="ball"><span class="hero-ball"></span></div>'}</div>
+        <div class="actions tight">
+          <label class="btn small">${icon('photo')} ${foto ? 'Cambia foto' : 'Carica foto'}<input type="file" accept="image/*" data-change="art-foto" data-i="${i}" hidden></label>
+          ${foto ? `<button type="button" class="btn small danger" data-action="art-foto-del" data-i="${i}">Togli foto</button>` : ''}
+        </div>
+      </div>
+      <label>Titolo<input name="titolo" value="${esc(a.titolo)}" maxlength="120"></label>
+      <label>Testo<textarea name="testo" rows="4" maxlength="1500">${esc(a.testo)}</textarea></label>
+      <div class="row">
+        <label>Link (facoltativo)<input name="link" value="${esc(a.link)}" placeholder="https://… oppure #/tornei"></label>
+        <label>Scritta del link<input name="linkTesto" value="${esc(a.linkTesto)}" placeholder="Scopri di più"></label>
+      </div>
+      <div class="actions tight"><button type="button" class="btn small danger" data-action="art-clear" data-i="${i}">Svuota articolo</button><button class="btn small primary">Salva articolo</button></div>
+    </form>`;
   }
 
   // ---------- prenotazioni campi ----------
@@ -1222,6 +1285,11 @@ const App = (() => {
       <h1>Amministrazione</h1>
       <div class="grid two">
         <section class="card">
+          <h2>${icon('news')} Spazio editoriale della home</h2>
+          <p class="muted small">Due articoli “In evidenza” in prima pagina. Si mostrano solo quelli con titolo o testo. Senza foto compare una palla da pickleball.</p>
+          ${[...Array(ARTICOLI).keys()].map(articleForm).join('')}
+        </section>
+        <section class="card">
           <h2>${icon('building')} Circolo e prenotazioni</h2>
           <form data-form="settings">
             <label>Nome del circolo<input name="nome" value="${esc(st.nome)}"></label>
@@ -1417,6 +1485,14 @@ const App = (() => {
     'booking-confirm': () => confirmBooking(),
     'booking-delete': d => deleteBooking(d.id),
     'notice-dismiss': d => window.Cloud.dismiss(d.id),
+    'art-foto-del': d => { ui.artFoto = ui.artFoto || {}; ui.artFoto[d.i] = ''; render(); },
+    'art-clear': d => {
+      if (!confirm('Svuotare questo articolo? Sparirà dalla home.')) return;
+      const list = S().articoli = (S().articoli || []).slice();
+      list[d.i] = { titolo: '', testo: '', foto: '', link: '', linkTesto: '' };
+      if (ui.artFoto) delete ui.artFoto[d.i];
+      save();
+    },
     'court-copy': (d, el) => {
       const f = el.closest('form');
       [2, 3, 4, 5, 6, 7].forEach(n => {
@@ -1636,6 +1712,12 @@ const App = (() => {
       Logic.setPoolType(t, Number(el.dataset.pool), el.value);
       save();
     },
+    'art-foto': el => {
+      const file = el.files[0];
+      if (!file) return;
+      shrinkImage(file).then(url => { ui.artFoto = ui.artFoto || {}; ui.artFoto[el.dataset.i] = url; render(); toast('Foto pronta: ricordati di salvare l’articolo.'); })
+        .catch(e => toast(e.message, 'err'));
+    },
     'sel-user': el => { if (ui.sel) { ui.sel.userId = el.value || null; if (el.value) ui.sel.blocked = ''; render(); } },
     'sel-blocked': el => { if (ui.sel) { ui.sel.blocked = el.value.trim(); render(); } },
     'user-role': el => { const u = S().users.find(x => x.id === el.dataset.id); u.role = el.value; save(); },
@@ -1683,6 +1765,15 @@ const App = (() => {
       Object.assign(me(), { nome: v.nome.trim(), cognome: v.cognome.trim(), tel: v.tel.trim(), sesso: v.sesso });
       save();
       toast('Dati salvati.', 'ok');
+    },
+    articolo: v => {
+      const i = Number(v.i), list = S().articoli = (S().articoli || []).slice();
+      while (list.length < ARTICOLI) list.push({ titolo: '', testo: '', foto: '', link: '', linkTesto: '' });
+      const foto = ui.artFoto && ui.artFoto[i] != null ? ui.artFoto[i] : articolo(i).foto;
+      list[i] = { titolo: v.titolo.trim(), testo: v.testo.trim(), foto, link: v.link.trim(), linkTesto: v.linkTesto.trim() };
+      if (ui.artFoto) delete ui.artFoto[i];
+      save();
+      toast('Articolo salvato: è visibile in home.', 'ok');
     },
     court: (v, f) => {
       const c = S().courts.find(x => x.id === v.id);

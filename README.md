@@ -68,6 +68,7 @@ dati di esempio (non toccano gli account registrati).
 - **Premi**: fedeltà (prenotazioni giocate → ⭐ stelle, 10 stelle = ☄️ cometa, 10 comete = 🪐 pianeta, poi ☀️ e 🌌; soglie
   decise dall'admin), medagliere 🥇🥈🥉 automatico sui podi, 🏆 trofei per punti e 🏓 racchette per tornei giocati
   (livelli Bronzo → Diamante, soglie decise dall'admin).
+- **Spazio editoriale in home**: due articoli “In evidenza” con foto (ridotta e salvata nel database; senza foto una palla da pickleball), titolo, testo e link facoltativo, gestiti in Amministrazione.
 - **Corsi e lezioni**: creazione, promozione in home (“in evidenza”), iscrizione online con posti limitati.
 - **Stili grafici** a scelta di ogni utente: Moderno, Funny, Semplice, Notte.
 
