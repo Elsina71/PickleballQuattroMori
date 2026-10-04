@@ -38,7 +38,7 @@ const App = (() => {
   // Iscrizione a coppie fisse (doppio classico); americana e fantasma sono individuali.
   const isPairs = t => t.disciplina === 'doppio' && !Logic.individualEntry(t);
 
-  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, authTab: 'login' };
+  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, admMonth: null, admDay: null, admAll: false, authTab: 'login' };
 
   function userName(id) {
     const u = S().users.find(x => x.id === id);
@@ -469,6 +469,88 @@ const App = (() => {
         <aside class="card book-summary ${ui.sel ? 'active' : 'idle'}">${ui.sel && ui.sel.date !== d ? `<p class="muted small">La selezione è su un altro giorno (${fmtDate(ui.sel.date)}).</p>` : ''}${summaryPanel()}</aside>
       </div>
       ${u ? `<section>${sectionHead('Le tue prossime prenotazioni')}${(() => { const m = myBookings(u); return m.length ? `<div class="list">${m.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar'); })()}</section>` : ''}`;
+  }
+
+  // ---------- prenotazioni: vista dell'amministratore ----------
+  // Calendario mensile (giorni con prenotazioni cerchiati di rosso), elenco del giorno ed elenco completo.
+
+  const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  const monthOf = d => d.slice(0, 7);
+  const monthDays = m => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
+  const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number), d = new Date(y, mo - 1 + n, 1); return d.toLocaleDateString('sv').slice(0, 7); };
+  const sortBookings = list => list.slice().sort((a, b) => (a.date + a.from + courtName(a.courtId)).localeCompare(b.date + b.from + courtName(b.courtId)));
+
+  // Solo le prossime prenotazioni (da oggi in poi, escluse quelle già finite).
+  const upcoming = () => S().bookings.filter(b => b.date >= todayKey() && !isPast(b.date, b.to));
+  const admMonthList = m => upcoming().filter(b => monthOf(b.date) === m);
+
+  function admBookingRow(b) {
+    const u = b.userId && S().users.find(x => x.id === b.userId);
+    return `<div class="list-item adm-booking ${b.blocked ? 'blocked' : ''}">
+      <div><strong>${b.from}–${b.to}</strong> · ${esc(courtName(b.courtId))} <span class="muted small">(${durata(b.from, b.to)})</span><br>
+        ${b.blocked ? `<span class="small">${icon('lock')} Bloccato: ${esc(b.blocked)}</span>`
+        : `<span class="small">${icon('user')} ${esc(userName(b.userId))}${u && u.tel ? ` · <a href="tel:${esc(u.tel)}">${esc(u.tel)}</a>` : ''}${u && u.email ? ` · <span class="muted">${esc(u.email)}</span>` : ''}</span>`}</div>
+      <div class="actions tight"><button class="btn small" data-action="booking-open" data-id="${b.id}">Modifica</button>
+        <button class="btn small danger" data-action="booking-delete" data-id="${b.id}">Cancella</button></div>
+    </div>`;
+  }
+
+  function admDayGroups(list) {
+    const days = [...new Set(list.map(b => b.date))].sort();
+    return days.map(d => {
+      const items = sortBookings(list.filter(b => b.date === d));
+      const n = items.filter(b => !b.blocked).length;
+      return `<section class="adm-day"><h3>${fmtDate(d, true)} <span class="badge ${n ? 'live' : ''}">${n} ${n === 1 ? 'prenotazione' : 'prenotazioni'}</span></h3>
+        <div class="list">${items.map(admBookingRow).join('')}</div></section>`;
+    }).join('');
+  }
+
+  function viewAdminBookings() {
+    if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
+    const cur = monthOf(todayKey());
+    if (!ui.admMonth || ui.admMonth < cur) ui.admMonth = cur;
+    const m = ui.admMonth;
+    const list = admMonthList(m);
+    const count = d => list.filter(b => b.date === d && !b.blocked).length;
+    const blocks = d => list.some(b => b.date === d && b.blocked);
+    const [y, mo] = m.split('-').map(Number);
+    const firstDow = dow(m + '-01'), n = monthDays(m);
+    const day = ui.admDay && monthOf(ui.admDay) === m && ui.admDay >= todayKey() ? ui.admDay : null;
+    const cells = [];
+    for (let i = 1; i < firstDow; i++) cells.push('<span class="cal-day empty"></span>');
+    for (let dd = 1; dd <= n; dd++) {
+      const d = `${m}-${String(dd).padStart(2, '0')}`, c = count(d);
+      if (d < todayKey()) { cells.push(`<span class="cal-day past"><span class="num">${dd}</span></span>`); continue; }
+      cells.push(`<button class="cal-day ${c ? 'has' : ''} ${blocks(d) ? 'blk' : ''} ${d === todayKey() ? 'today' : ''} ${d === day ? 'sel' : ''}" data-action="adm-day" data-date="${d}"
+        aria-label="${fmtDate(d, true)}: ${c} prenotazioni"><span class="num">${dd}</span>${c ? `<small>${c}</small>` : ''}</button>`);
+    }
+    const total = list.filter(b => !b.blocked).length;
+    let detail = '';
+    if (ui.admAll) {
+      const all = upcoming();
+      detail = `<section class="card">${sectionHead(`${icon('list')} Tutte le prossime prenotazioni`,
+        `<button class="btn small" data-action="adm-all-close">${icon('calendar')} Torna al calendario</button>`)}
+        ${all.length ? admDayGroups(all) : empty('Nessuna prenotazione in programma.', 'calendar')}</section>`;
+    } else if (day) {
+      const items = list.filter(b => b.date === day);
+      detail = `<section class="card">${sectionHead(`${icon('calendar-event')} ${fmtDate(day, true)}`)}
+        ${items.length ? `<div class="list">${sortBookings(items).map(admBookingRow).join('')}</div>` : empty('Nessuna prenotazione in questo giorno.', 'calendar')}</section>`;
+    }
+    return `
+      <p><a href="#/admin">${icon('arrow-left')} Amministrazione</a></p>
+      ${sectionHead('<span class="h1">Prenotazioni</span>', `<button class="btn primary" data-action="adm-all">${icon('list')} Visualizza tutte le prenotazioni</button>`)}
+      <section class="card adm-cal">
+        <div class="cal-head">
+          <button class="btn icon" data-action="adm-month" data-delta="-1" aria-label="Mese precedente" ${m <= monthOf(todayKey()) ? 'disabled' : ''}>${icon('chevron-left')}</button>
+          <h2>${MESI[mo - 1]} ${y}</h2>
+          <button class="btn icon" data-action="adm-month" data-delta="1" aria-label="Mese successivo">${icon('chevron-right')}</button>
+          <button class="btn small" data-action="adm-today">Oggi</button>
+          <span class="muted small cal-total">${total} ${total === 1 ? 'prossima prenotazione' : 'prossime prenotazioni'} nel mese</span>
+        </div>
+        <div class="cal-grid">${['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map(x => `<span class="cal-dow">${x}</span>`).join('')}${cells.join('')}</div>
+        <div class="legend"><span><i class="sw ring"></i>Giorno con prenotazioni (il numero indica quante)</span><span><i class="sw off"></i>Solo blocchi (manutenzione, lezioni…)</span></div>
+      </section>
+      ${detail || '<p class="muted small">Tocca un giorno del calendario per vederne le prenotazioni. Sono mostrate solo le prossime prenotazioni.</p>'}`;
   }
 
   // Conferma (nuova prenotazione o modifica) con tutti i controlli; avvisi a titolare e amministratori.
@@ -1282,6 +1364,8 @@ const App = (() => {
     const users = s.users.slice().sort((a, b) => (a.cognome + a.nome).localeCompare(b.cognome + b.nome));
     return `
       <h1>Amministrazione</h1>
+      <a class="card adm-link" href="#/prenotazioni">${icon('calendar-search')}<div><strong>Prenotazioni</strong><br>
+        <span class="muted small">Calendario con i giorni prenotati, elenco del giorno ed elenco completo di tutte le prenotazioni.</span></div>${icon('chevron-right')}</a>
       <div class="grid two">
         <section class="card">
           <h2>${icon('news')} Spazio editoriale della home</h2>
@@ -1362,7 +1446,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, prenota: viewBook, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, prenota: viewBook, prenotazioni: viewAdminBookings, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
@@ -1482,6 +1566,11 @@ const App = (() => {
       setTimeout(() => { const el = document.querySelector('.book-summary'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
     },
     'booking-confirm': () => confirmBooking(),
+    'adm-month': d => { ui.admMonth = shiftMonth(ui.admMonth, Number(d.delta)); ui.admAll = false; render(); },
+    'adm-today': () => { ui.admMonth = monthOf(todayKey()); ui.admDay = todayKey(); ui.admAll = false; render(); },
+    'adm-day': d => { ui.admDay = d.date; ui.admAll = false; render(); setTimeout(() => { const el = document.querySelector('.adm-cal + .card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); },
+    'adm-all': () => { ui.admAll = true; render(); },
+    'adm-all-close': () => { ui.admAll = false; render(); },
     'booking-delete': d => deleteBooking(d.id),
     'notice-dismiss': d => window.Cloud.dismiss(d.id),
     'art-foto-del': d => { ui.artFoto = ui.artFoto || {}; ui.artFoto[d.i] = ''; render(); },

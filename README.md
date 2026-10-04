@@ -47,6 +47,9 @@ icona del browser, icona per la schermata Home del telefono (`manifest.webmanife
   maschili, femminili e misti); ruoli utente / amministratore.
 - **Prenotazione campi**: griglia giorno per giorno (campi × orari), slot di durata configurabile,
   limite di prenotazioni al giorno e giorni di anticipo; l'admin può prenotare per altri o bloccare slot.
+- **Prenotazioni per l'amministratore** (Admin → Prenotazioni): calendario del mese con i giorni prenotati cerchiati
+  di rosso (e il numero di prenotazioni), elenco del giorno e "Visualizza tutte le prenotazioni" divise giorno per giorno;
+  per ognuna nome e telefono, Modifica e Cancella. Solo prenotazioni future.
 - **Tornei** maschili, femminili, misti o open, con iscrizione online e controllo del sesso
   (nel doppio misto la coppia deve essere uomo + donna):
   - gironi + eliminazione diretta, anche con **gironi “zoppi”** (es. 4-3-3, con bye);

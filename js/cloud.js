@@ -74,13 +74,7 @@ function rebuild() {
       role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin' : 'user'
     };
   });
-  // Gli slot della stessa prenotazione (gid) si riuniscono in un'unica prenotazione dalle "from" alle "to".
-  const groups = {};
-  Object.entries(raw.bookings).forEach(([id, b]) => {
-    const gid = b.gid || id;
-    groups[gid] = groups[gid] || { id: gid, courtId: b.courtId, date: b.date, from: b.from || b.start, to: b.to || addMin(b.start, 30), userId: b.userId || null, blocked: b.blocked || '' };
-  });
-  st.bookings = Object.values(groups);
+  st.bookings = groupBookings(raw.bookings);
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
@@ -99,6 +93,16 @@ function listen(name, ref, apply) {
     if (NEEDED.every(n => loaded.has(n))) Store.setReady();
     refresh();
   }, onError);
+}
+
+// Gli slot della stessa prenotazione (gid) si riuniscono in un'unica prenotazione dalle "from" alle "to".
+function groupBookings(docs) {
+  const groups = {};
+  Object.entries(docs).forEach(([id, b]) => {
+    const gid = b.gid || id;
+    groups[gid] = groups[gid] || { id: gid, courtId: b.courtId, date: b.date, from: b.from || b.start, to: b.to || addMin(b.start, 30), userId: b.userId || null, blocked: b.blocked || '' };
+  });
+  return Object.values(groups);
 }
 
 const byId = snap => Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
