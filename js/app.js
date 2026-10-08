@@ -868,8 +868,8 @@ const App = (() => {
     const counts = rot ? `<p class="muted small">${['M', 'F'].map(k => `${SESSI[k] === 'Uomo' ? 'Uomini' : 'Donne'}: <strong>${list.filter(e => entrySex(e) === k).length}</strong>`).join(' · ')}</p>` : '';
     return `${counts}<div class="table-wrap"><table class="standings">
       <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot && isAdmin() ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
-      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${e.guest ? ' <span class="chip">ospite</span>' : ''}</td>
-        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && isAdmin() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${e.guest ? '—' : pts(e)}</td>
+      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${isAdmin() && !isPairs(t) && (e.guest || !(S().users.find(u => u.id === e.p1) || {}).email) ? ' <span class="chip">senza account</span>' : ''}</td>
+        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && isAdmin() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${pts(e)}</td>
         ${isAdmin() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${t.seeds ? 'Ordine delle teste di serie usato nel sorteggio.' : 'Al sorteggio le teste di serie seguono i punti del ranking (tipologia e disciplina del torneo).'}</p>`;
@@ -1238,6 +1238,27 @@ const App = (() => {
     return null;
   }
 
+  // Giocatore senza account (inserito dall'organizzatore): entra anche nell'elenco generale "Utenti e giocatori",
+  // così si ritrova nei tornei successivi e prende i punti in classifica. Se c'è già qualcuno con lo stesso nome si usa quello.
+  const nameKey = (n, c) => `${n} ${c}`.toLowerCase().replace(/\s+/g, ' ').trim();
+  function playerFor(g) {
+    const same = S().users.filter(u => nameKey(u.nome, u.cognome) === nameKey(g.nome, g.cognome) && (!g.sesso || !u.sesso || u.sesso === g.sesso));
+    if (same.length === 1) return same[0];
+    const u = { id: Store.uid('u'), nome: g.nome, cognome: g.cognome, sesso: g.sesso || '', email: '', pw: '', role: 'user', tel: '' };
+    S().users.push(u);
+    return u;
+  }
+
+  // Iscritti "ospite" inseriti prima che finissero nell'elenco generale: si collegano a un giocatore senza account.
+  function adoptGuests() {
+    let changed = false;
+    S().tournaments.forEach(t => t.entries.forEach(e => {
+      if (!e.guest || e.p1) return;
+      e.p1 = playerFor(e.guest).id; e.guest = null; changed = true;
+    }));
+    return changed;
+  }
+
   // Livello di gioco facoltativo: il trattino vuol dire nessun livello.
   const levelOptions = sel => `<option value="" ${!sel ? 'selected' : ''}>— (nessun livello)</option>` + Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === Number(sel) ? 'selected' : ''}>${k} · ${l}</option>`).join('');
 
@@ -1255,7 +1276,7 @@ const App = (() => {
         <h2>${self ? 'Iscrizione' : entry ? 'Modifica iscrizione' : 'Aggiungi iscritto'} · ${esc(t.nome)}</h2>
         ${self ? `<p>Giocatore: <strong>${esc(userName(u.id))}</strong></p><input type="hidden" name="p1" value="${u.id}">`
         : `<label>Giocatore<select name="p1" data-change="entry-kind" ${guests ? '' : 'required'}><option value="">—</option>
-            ${guests ? `<option value="__guest" ${g ? 'selected' : ''}>➕ Giocatore non registrato all’app</option>` : ''}${playerOptions(free, entry && entry.p1)}</select></label>
+            ${guests ? `<option value="__guest" ${g ? 'selected' : ''}>➕ Nuovo giocatore non registrato all’app</option>` : ''}${playerOptions(free, entry && entry.p1)}</select></label>
           ${guests ? `<div class="guest-fields" ${g ? '' : 'hidden'}>
             <div class="row"><label>Nome<input name="gNome" value="${esc(g ? g.nome : '')}"></label><label>Cognome<input name="gCognome" value="${esc(g ? g.cognome : '')}"></label></div>
             <label>Sesso<select name="gSesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${g && g.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1278,7 +1299,7 @@ const App = (() => {
         <label>Giocatori (uno per riga: nome e cognome)
           <textarea name="elenco" rows="12" placeholder="Donne&#10;Maria Capponi&#10;Cristina Pezzotta&#10;&#10;Uomini&#10;Marco Frosinone&#10;Ugo Marceddu"></textarea></label>
         <p class="muted small">Puoi incollare anche un messaggio intero: le righe con “donne” o “femminili” e “uomini” o “maschili” indicano il sesso dei nomi che seguono.
-          Chi è già registrato all’app viene riconosciuto dal nome; gli altri sono inseriti come non registrati.</p>
+          Chi è già nell’elenco “Utenti e giocatori” viene riconosciuto dal nome; gli altri vengono aggiunti all’elenco come giocatori senza account.</p>
         <div class="row">
           <label>Sesso (se non indicato nell’elenco)<select name="sesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
           ${Logic.isRotazione(t) ? `<label>Livello<select name="livello">${levelOptions(null)}</select></label>` : ''}
@@ -1648,6 +1669,7 @@ const App = (() => {
     const u0 = me();
     // Stile salvato nel profilo: si applica quando l'utente accede.
     if (u0 && u0.tema && u0.id + u0.tema !== themeFor) { themeFor = u0.id + u0.tema; applyTheme(u0.tema); }
+    if (Store.ready && isAdmin() && adoptGuests()) { save(); return; }
     let html;
     if (!Store.ready && page !== 'profilo') html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
@@ -2133,17 +2155,13 @@ const App = (() => {
       if (t.genere !== 'open' && list.some(x => !x.sesso)) return formError(f, 'Indica il sesso: scegline uno qui sotto oppure scrivi “Donne” e “Uomini” prima dei nomi.');
       if (t.genere === 'M' && list.some(x => x.sesso !== 'M')) return formError(f, 'Torneo maschile: l’elenco contiene delle donne.');
       if (t.genere === 'F' && list.some(x => x.sesso !== 'F')) return formError(f, 'Torneo femminile: l’elenco contiene degli uomini.');
-      const key = (n, c) => `${n} ${c}`.toLowerCase().replace(/\s+/g, ' ');
-      const taken = new Set(t.entries.map(e => (e.guest ? key(e.guest.nome, e.guest.cognome) : key(...userName(e.p1).split(/ (.*)/)))));
       let added = 0, skipped = 0;
       list.forEach(x => {
-        const k = key(x.nome, x.cognome);
-        if (taken.has(k) || (t.maxIscritti && t.entries.length >= t.maxIscritti)) { skipped++; return; }
-        const reg = S().users.filter(u => key(u.nome, u.cognome) === k);
-        const livello = Number(v.livello) || null;
-        if (reg.length === 1) t.entries.push({ id: Store.uid('e'), p1: reg[0].id, p2: null, guest: null, livello });
-        else t.entries.push({ id: Store.uid('e'), p1: null, p2: null, guest: x, livello });
-        taken.add(k); added++;
+        if (t.maxIscritti && t.entries.length >= t.maxIscritti) { skipped++; return; }
+        const pl = playerFor(x);
+        if (t.entries.some(e => e.p1 === pl.id || e.p2 === pl.id)) { skipped++; return; }
+        t.entries.push({ id: Store.uid('e'), p1: pl.id, p2: null, guest: null, livello: Number(v.livello) || null });
+        added++;
       });
       closeDialog();
       save();
@@ -2157,10 +2175,10 @@ const App = (() => {
         if (t.genere !== 'open' && !guest.sesso) return formError(f, 'Indica il sesso del giocatore.');
         if (t.genere === 'M' && guest.sesso !== 'M') return formError(f, 'Torneo maschile: possono iscriversi solo uomini.');
         if (t.genere === 'F' && guest.sesso !== 'F') return formError(f, 'Torneo femminile: possono iscriversi solo donne.');
-        const same = x => x.guest && x.id !== v.eid && `${x.guest.nome} ${x.guest.cognome}`.toLowerCase() === `${guest.nome} ${guest.cognome}`.toLowerCase();
-        if (t.entries.some(same)) return formError(f, 'Questo giocatore è già iscritto.');
         if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
-        const data = { p1: null, p2: null, guest, livello: Number(v.livello) || null };
+        const pl = playerFor(guest);
+        if (t.entries.some(x => x.id !== v.eid && x.p1 === pl.id)) return formError(f, 'Questo giocatore è già iscritto.');
+        const data = { p1: pl.id, p2: null, guest: null, livello: Number(v.livello) || null };
         if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
         else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
         closeDialog();
