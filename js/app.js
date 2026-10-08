@@ -1176,6 +1176,44 @@ const App = (() => {
     return out.find(m => m.key === key);
   }
 
+  // ---------- correzione dei giocatori di una gara (americana e americana a tempo a rotazione) ----------
+  // Se in campo sono andati giocatori diversi dal calendario, l'admin li corregge: il risultato resta
+  // e chi riposa nel turno si ricalcola da solo.
+  function roundOf(t, key) {
+    const rounds = (t.tempo && t.tempo.mode === 'rotazione' && t.tempo.rounds) || (t.americana && t.americana.rounds) || [];
+    const r = rounds.findIndex(rd => rd.matches.some(m => m.key === key));
+    return r < 0 ? null : { r, rd: rounds[r], m: rounds[r].matches.find(m => m.key === key) };
+  }
+  const roundPlayers = t => (t.tempo && t.tempo.players) || t.seeds || [];
+
+  function playersEditor(t, key) {
+    const x = roundOf(t, key);
+    if (!x || !isAdmin()) return '';
+    const all = roundPlayers(t).slice().sort((a, b) => plain(pname(t, a)).localeCompare(plain(pname(t, b))));
+    const sel = (name, cur) => `<select name="${name}">${all.map(id => `<option value="${id}" ${id === cur ? 'selected' : ''}>${pname(t, id)}</option>`).join('')}</select>`;
+    return `<details class="players-edit"><summary>${icon('users')} Hanno giocato altri giocatori? Correggi la gara</summary>
+      <p class="muted small">Scegli chi ha giocato davvero in questa gara. Il risultato resta; chi riposa nel turno ${x.r + 1} si aggiorna da solo.</p>
+      <div class="row"><label>Coppia 1${sel('pa1', x.m.a[0])}${sel('pa2', x.m.a[1])}</label><label>Coppia 2${sel('pb1', x.m.b[0])}${sel('pb2', x.m.b[1])}</label></div>
+    </details>`;
+  }
+
+  // Applica la correzione. Restituisce un messaggio di errore, oppure null; changed dice se qualcosa è cambiato.
+  function applyPlayers(t, v) {
+    const x = roundOf(t, v.key);
+    if (!x || !v.pa1) return { err: null, changed: false };
+    const a = [v.pa1, v.pa2], b = [v.pb1, v.pb2], ids = a.concat(b);
+    if (new Set(ids).size !== 4) return { err: 'Nella gara ci sono giocatori ripetuti.' };
+    const busyElsewhere = ids.filter(id => x.rd.matches.some(o => o.key !== v.key && o.a.concat(o.b).includes(id)));
+    if (busyElsewhere.length) return { err: `${busyElsewhere.map(id => plain(pname(t, id))).join(', ')} gioca già in un’altra gara del turno ${x.r + 1}: correggi prima quella.` };
+    if (a.join() === x.m.a.join() && b.join() === x.m.b.join()) return { err: null, changed: false };
+    x.m.a = a; x.m.b = b;
+    const playing = new Set(x.rd.matches.flatMap(o => o.a.concat(o.b)));
+    x.rd.rest = roundPlayers(t).filter(id => !playing.has(id));
+    const res = t.results[v.key];
+    if (res && res.a) { res.a = a; res.b = b; }
+    return { err: null, changed: true };
+  }
+
   function resultDialog(t, key) {
     const m = findMatch(t, key);
     if (!m) return;
@@ -1186,11 +1224,12 @@ const App = (() => {
           <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="key" value="${key}">
           <h2>Risultato</h2>
           <p class="muted small">Gara a tempo: inserisci i punti fatti da ciascuna coppia allo scadere (il pareggio è ammesso).</p>
+          ${playersEditor(t, key)}
           <div class="score-grid">
             <span></span><strong>${sideName(t, m.a)}</strong><strong>${sideName(t, m.b)}</strong>
             <span class="muted">Punti</span>
-            <input type="number" inputmode="numeric" min="0" max="999" name="pa" value="${r0.pa != null ? r0.pa : ''}" required aria-label="Punti ${sideName(t, m.a).replace(/<[^>]+>/g, '')}">
-            <input type="number" inputmode="numeric" min="0" max="999" name="pb" value="${r0.pb != null ? r0.pb : ''}" required aria-label="Punti ${sideName(t, m.b).replace(/<[^>]+>/g, '')}">
+            <input type="number" inputmode="numeric" min="0" max="999" name="pa" value="${r0.pa != null ? r0.pa : ''}" aria-label="Punti ${sideName(t, m.a).replace(/<[^>]+>/g, '')}">
+            <input type="number" inputmode="numeric" min="0" max="999" name="pb" value="${r0.pb != null ? r0.pb : ''}" aria-label="Punti ${sideName(t, m.b).replace(/<[^>]+>/g, '')}">
           </div>
           <p class="form-error" hidden></p>
           <div class="actions">
@@ -1211,6 +1250,7 @@ const App = (() => {
         <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="key" value="${key}">
         <h2>Risultato</h2>
         <p class="muted small">${Number(t.config.sets) === 3 ? '2 set su 3' : 'Set unico'} ai ${t.config.punti} punti, 2 punti di scarto.</p>
+        ${playersEditor(t, key)}
         <div class="score-grid">
           <span></span><strong>${names[0]}</strong><strong>${names[1]}</strong>
           ${Array.from({ length: nSets }, (_, i) => `<span class="muted">Set ${i + 1}${i === 2 ? ` (ai ${t.config.puntiDecisivo})` : ''}</span>
@@ -2372,15 +2412,22 @@ const App = (() => {
     },
     result: (v, f) => {
       const t = tourById(v.tid), m = findMatch(t, v.key);
+      const fix = applyPlayers(t, v);
+      if (fix.err) return formError(f, fix.err);
+      const done = msg => { closeDialog(); save(); if (msg) toast(msg, 'ok'); };
       if (t.tempo) {
         const pa = num(v.pa), pb = num(v.pb);
-        if (pa == null || pb == null || pa < 0 || pb < 0 || !Number.isInteger(pa) || !Number.isInteger(pb)) return formError(f, 'Inserisci i punti di entrambe le squadre.');
-        t.results[v.key] = { a: m.a, b: m.b, pa, pb, closed: true };
+        if (pa == null && pb == null && (fix.changed || !t.results[v.key])) return fix.changed ? done('Giocatori della gara corretti.') : formError(f, 'Inserisci i punti di entrambe le coppie.');
+        if (pa == null || pb == null || pa < 0 || pb < 0 || !Number.isInteger(pa) || !Number.isInteger(pb)) return formError(f, 'Inserisci i punti di entrambe le coppie.');
+        const mm = findMatch(t, v.key);
+        t.results[v.key] = { a: mm.a, b: mm.b, pa, pb, closed: true };
+        if (fix.changed) return done('Giocatori e risultato salvati.');
         closeDialog();
         save();
         return;
       }
       const n = Number(t.config.sets) === 3 ? 3 : 1, sets = [];
+      if (fix.changed && ![...Array(n).keys()].some(i => num(v['a' + i]) != null || num(v['b' + i]) != null) && !t.results[v.key]) return done('Giocatori della gara corretti.');
       for (let i = 0; i < n; i++) {
         const a = num(v['a' + i]), b = num(v['b' + i]);
         if (a == null && b == null) continue;

@@ -635,3 +635,7 @@ img.logo { width: 50px; height: 50px; border-radius: 50%; background: none; obje
 .timer:fullscreen.over .timer-clock { font-size: 14vw; }
 
 .pdf-row { margin: 8px 0; }
+
+.players-edit { margin: 10px 0; border: 1px dashed var(--border); border-radius: var(--radius-btn); padding: 8px 10px; }
+.players-edit summary { cursor: pointer; font-weight: 600; }
+.players-edit label select { margin-top: 6px; }
