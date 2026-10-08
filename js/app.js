@@ -1283,8 +1283,12 @@ const App = (() => {
   }
 
   // Sistemazioni automatiche dei dati, solo per l'admin e solo con tutti i dati arrivati.
+  // Una volta sola per sessione: dopo una modifica i dati tornano dal database a pezzi (una raccolta alla volta)
+  // e un nuovo controllo vedrebbe dati vecchi, riscrivendo le stesse cose più volte.
+  let dataFixed = false;
   function fixData() {
-    if (!Store.ready || !isAdmin() || (window.Cloud && !Cloud.allUsers)) return false;
+    if (dataFixed || !Store.ready || !isAdmin() || (window.Cloud && !Cloud.allUsers)) return false;
+    dataFixed = true;
     const a = adoptGuests(), b = mergeDuplicates();
     return a || b;
   }
@@ -1652,7 +1656,7 @@ const App = (() => {
             <tbody>${users.map(u => `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}${u.tel ? `<br><span class="muted small">${esc(u.tel)}</span>` : ''}</td>
               <td class="small">${u.email ? esc(u.email) : '<span class="muted">senza account</span>'}</td>
               <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">Utente</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
-              <td>${u.id !== me().id ? `<button class="link danger" data-action="user-delete" data-id="${u.id}">elimina</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+              <td class="right"><button class="link" data-action="player-edit" data-id="${u.id}">modifica</button>${u.id !== me().id ? ` <button class="link danger" data-action="user-delete" data-id="${u.id}">elimina</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
           <form data-form="player-add" class="inline-form">
             <input name="nome" placeholder="Nome" required><input name="cognome" placeholder="Cognome" required>
             <select name="sesso" required><option value="">Sesso</option><option value="M">Uomo</option><option value="F">Donna</option></select>
@@ -2025,6 +2029,21 @@ const App = (() => {
       S().categories = S().categories.filter(c => c.id !== d.id);
       save();
     },
+    'player-edit': d => {
+      const u = S().users.find(x => x.id === d.id);
+      if (!u) return;
+      openDialog(`
+        <form data-form="player-edit">
+          <input type="hidden" name="id" value="${u.id}">
+          <h2>Modifica giocatore</h2>
+          ${u.email ? `<p class="muted small">Account: ${esc(u.email)}</p>` : '<p class="muted small">Giocatore senza account.</p>'}
+          <div class="row"><label>Nome<input name="nome" required value="${esc(u.nome)}"></label><label>Cognome<input name="cognome" required value="${esc(u.cognome)}"></label></div>
+          <label>Sesso<select name="sesso" required><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${u.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <p class="muted small">Le modifiche valgono anche nei tornei e nelle classifiche in cui il giocatore compare.</p>
+          <p class="form-error" hidden></p>
+          <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button></div>
+        </form>`);
+    },
     'user-delete': d => {
       const s = S();
       if (s.tournaments.some(t => t.entries.some(e => e.p1 === d.id || e.p2 === d.id))) return toast('Il giocatore è iscritto a dei tornei: non si può eliminare.', 'err');
@@ -2292,6 +2311,18 @@ const App = (() => {
       Object.assign(S().categories.find(c => c.id === v.id), { nome: v.nome.trim() || 'Tipologia', rows: parseRows(v.rows) });
       save();
       toast('Tipologia salvata.', 'ok');
+    },
+    'player-edit': (v, f) => {
+      const u = S().users.find(x => x.id === v.id);
+      const nome = v.nome.trim(), cognome = v.cognome.trim();
+      if (!u) return closeDialog();
+      if (!nome || !cognome || !v.sesso) return formError(f, 'Compila nome, cognome e sesso.');
+      const other = S().users.find(x => x.id !== u.id && !x.email && !u.email && nameKey(x.nome, x.cognome) === nameKey(nome, cognome) && x.sesso === v.sesso);
+      if (other && !confirm(`C’è già ${nome} ${cognome} nell’elenco: i due verranno uniti in un solo giocatore. Continuare?`)) return;
+      Object.assign(u, { nome, cognome, sesso: v.sesso });
+      closeDialog();
+      save();
+      toast('Giocatore aggiornato.', 'ok');
     },
     'player-add': (v, f) => {
       S().users.push({ id: Store.uid('u'), nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, email: '', pw: '', role: 'user', tel: '' });
