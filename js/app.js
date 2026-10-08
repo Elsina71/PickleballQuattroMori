@@ -826,6 +826,8 @@ const App = (() => {
 
   function setTimer(id, tm) { const t = tourById(id); t.timer = tm; save(); }
 
+  const redrawable = t => ['americana', 'fantasma'].includes(t.formato) || (t.formato === 'americana_tempo' && t.config.squadre !== 'iscrizione');
+
   function adminTourBar(t) {
     const b = (action, label, ic, cls, extra) => `<button class="btn small ${cls || ''}" data-action="${action}" data-id="${t.id}" ${extra || ''}>${icon(ic)} ${label}</button>`;
     const out = [b('tour-edit', 'Modifica', 'pencil')];
@@ -846,6 +848,8 @@ const App = (() => {
       if (t.formato === 'gironi_ko' && Logic.poolsComplete(t)) out.push(b('tour-bracket', t.bracket ? 'Rigenera tabellone' : 'Genera tabellone', 'tournament', t.bracket ? '' : 'primary'));
       if (Logic.placements(t)) out.push(b('tour-close', 'Concludi torneo', 'flag-check', 'primary'));
       else if (t.tempo) out.push(b('tour-close', 'Interrompi e concludi', 'flag-check'));
+      // Formule con abbinamenti a sorte: si può rifare il calendario se gli abbinamenti o i riposi non vanno bene.
+      if (redrawable(t)) out.push(b('tour-redraw', 'Rigenera il tabellone e le gare', 'refresh'));
       out.push(b('tour-undraw', 'Annulla sorteggio', 'arrow-back-up', 'danger'));
     } else {
       out.push(b('tour-reopen', 'Riapri torneo', 'lock-open'));
@@ -1791,6 +1795,16 @@ const App = (() => {
       ui.tab[t.id] = null;
       save();
       toast(Logic.isRotazione(t) ? 'Calendario dei turni creato.' : 'Sorteggio eseguito.', 'ok');
+    },
+    'tour-redraw': d => {
+      const t = tourById(d.id);
+      const played = Object.values(t.results || {}).filter(r => r && r.closed).length;
+      const msg = played ? `Rigenerare il tabellone e le gare? Attenzione: ${played === 1 ? 'verrà cancellato il risultato già inserito' : `verranno cancellati i ${played} risultati già inseriti`}.`
+        : 'Rigenerare il tabellone e le gare con nuovi abbinamenti e turni di riposo?';
+      if (!confirm(msg)) return;
+      Logic.startDraw(t, t.seeds, t.sex, t.levels);
+      save();
+      toast('Nuovo tabellone creato.', 'ok');
     },
     'tour-undraw': d => {
       if (!confirm('Annullare il sorteggio? Verranno cancellati gironi, tabellone e tutti i risultati.')) return;
