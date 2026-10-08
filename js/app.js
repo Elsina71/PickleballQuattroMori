@@ -27,8 +27,8 @@ const App = (() => {
   function dateField(name, iso, opts) {
     const o = opts || {};
     return `<span class="date-field"><input type="text" name="${name}" data-date value="${itDate(iso)}" placeholder="gg/mm/aaaa" inputmode="numeric" autocomplete="off" ${o.required ? 'required' : ''}>
-      <input type="date" class="date-native" value="${iso || ''}" data-change="date-native" tabindex="-1" aria-hidden="true" ${o.min ? `min="${o.min}"` : ''}>
-      <button type="button" class="btn icon" data-action="pick-date" aria-label="Apri il calendario">${icon('calendar')}</button></span>`;
+      <span class="date-pick"><button type="button" class="btn icon" data-action="pick-date" aria-label="Apri il calendario">${icon('calendar')}</button>
+        <input type="date" class="date-native" value="${iso || ''}" data-change="date-native" tabindex="-1" aria-hidden="true" ${o.min ? `min="${o.min}"` : ''}></span></span>`;
   }
   const money = n => (Number(n) ? `€ ${Number(n).toLocaleString('it-IT')}` : 'Gratuito');
 
@@ -460,8 +460,8 @@ const App = (() => {
         massimo ${s.settings.maxOre} ${Number(s.settings.maxOre) === 1 ? 'ora' : 'ore'} per prenotazione · prenotabili fino a ${s.settings.giorniAnticipo} giorni prima.</p>
       <div class="date-nav">
         <button class="btn icon" data-action="day" data-delta="-1" aria-label="Giorno precedente" ${d <= todayKey() ? 'disabled' : ''}>${icon('chevron-left')}</button>
-        <span class="date-field"><button type="button" class="btn date-btn" data-action="pick-date" aria-label="Scegli la data">${icon('calendar')} ${itDate(d)}</button>
-          <input type="date" class="date-native" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" tabindex="-1" aria-hidden="true"></span>
+        <span class="date-field"><span class="date-pick"><button type="button" class="btn date-btn" data-action="pick-date" aria-label="Scegli la data">${icon('calendar')} ${itDate(d)}</button>
+          <input type="date" class="date-native" value="${d}" min="${todayKey()}" max="${max}" data-change="book-date" tabindex="-1" aria-hidden="true"></span></span>
         <button class="btn icon" data-action="day" data-delta="1" aria-label="Giorno successivo" ${d >= max ? 'disabled' : ''}>${icon('chevron-right')}</button>
         <strong class="date-label">${fmtDate(d, true)}</strong>
       </div>
@@ -1749,7 +1749,7 @@ const App = (() => {
     'sel-clear': () => { ui.sel = null; render(); },
     band: d => { ui.fascia = d.band; render(); },
     'pick-date': (d, el) => {
-      const n = el.closest('.date-field').querySelector('.date-native');
+      const n = el.closest('.date-pick').querySelector('.date-native');
       try { n.showPicker(); } catch (e) { n.focus(); n.click(); }
     },
     'sel-shorter': () => { const x = ui.sel; if (x && toMin(x.to) - toMin(x.from) > 30) { x.to = addMin(x.to, -30); render(); } },
@@ -2251,10 +2251,11 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {
+    if (e.target.classList && e.target.classList.contains('date-native')) { try { e.target.showPicker(); } catch (err) {} return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const a = el.dataset.action;
