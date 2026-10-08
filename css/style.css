@@ -615,3 +615,18 @@ img.logo { width: 50px; height: 50px; border-radius: 50%; background: none; obje
 .adm-cal .cal-day { aspect-ratio: auto; height: 62px; }
 @media (max-width: 600px) { .adm-cal .cal-day { height: 46px; } }
 .cal-day.past { opacity: .35; cursor: default; }
+
+/* ---------- conto alla rovescia delle gare a tempo ---------- */
+.timer { text-align: center; margin: 12px 0; }
+.timer-head { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; }
+.timer-head .btn { position: absolute; right: 0; top: -4px; }
+.timer-clock { font-family: var(--font-head); font-weight: 800; font-size: clamp(3.2rem, 14vw, 6rem); line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--primary); margin: 6px 0 2px; }
+.timer.over .timer-clock { color: var(--danger); font-size: clamp(2.2rem, 9vw, 4rem); animation: timer-blink 1s steps(2, start) infinite; }
+.timer.over { background: var(--danger-soft); }
+@keyframes timer-blink { to { visibility: hidden; } }
+.timer-ctl { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: flex-end; margin-top: 8px; }
+.timer-min { display: flex; flex-direction: column; text-align: left; width: 90px; }
+.timer:fullscreen { display: flex; flex-direction: column; justify-content: center; background: var(--surface); }
+.timer:fullscreen .timer-clock { font-size: 28vw; }
+.timer.over:fullscreen { background: var(--danger-soft); }
+.timer:fullscreen.over .timer-clock { font-size: 14vw; }

@@ -746,9 +746,70 @@ const App = (() => {
         : u ? `<button class="btn primary small" data-action="tour-join" data-id="${t.id}" ${full ? 'disabled' : ''}>${full ? 'Completo' : 'Iscriviti'}</button>`
         : '<a class="btn small" href="#/profilo">Accedi per iscriverti</a>'}</div>` : ''}
       ${isAdmin() ? adminTourBar(t) : ''}
+      ${timerBlock(t)}
       <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${l}</button>`).join('')}</nav>
       <div class="tab-body">${body}</div>`;
   }
+
+  // ---------- conto alla rovescia delle gare a tempo ----------
+  // Condiviso: lo avvia l'organizzatore e lo vedono tutti (anche dal telefono).
+  // t.timer = { min, end } in corsa (end = istante di fine), { min, left } in pausa (ms rimasti), { min } fermo.
+  const mmss = ms => { const x = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+
+  function timerBlock(t) {
+    if (!t.tempo || !t.seeds || t.closed) return '';
+    const tm = t.timer || {}, min = tm.min || t.config.minuti;
+    const running = !!tm.end, paused = tm.left != null;
+    if (!isAdmin() && !running && !paused) return '';
+    const left = running ? tm.end - Date.now() : paused ? tm.left : min * 60000;
+    const b = (action, label, ic, cls) => `<button type="button" class="btn ${cls || ''}" data-action="${action}" data-id="${t.id}">${icon(ic)} ${label}</button>`;
+    return `<section class="card timer ${running && left <= 0 ? 'over' : ''}" data-timer data-end="${running ? tm.end : ''}">
+      <div class="timer-head">${icon('clock-hour-4')} <strong>Tempo di gara</strong>
+        <button type="button" class="btn icon small" data-action="timer-full" aria-label="Schermo intero">${icon('maximize')}</button></div>
+      <div class="timer-clock" data-clock aria-live="polite">${running && left <= 0 ? 'Tempo scaduto!' : mmss(left)}</div>
+      <p class="timer-state muted small" data-state>${running ? (left > 0 ? 'In corso: allo scadere terminano le partite.' : 'Fine delle partite: segnate i punti.') : paused ? 'In pausa' : 'Pronto'}</p>
+      ${isAdmin() ? `<div class="timer-ctl">
+        ${!running && !paused ? `<label class="timer-min">Minuti<input type="number" min="1" max="120" name="timerMin" value="${min}"></label>${b('timer-start', 'Avvia', 'player-play', 'primary')}` : ''}
+        ${running && left > 0 ? b('timer-pause', 'Pausa', 'player-pause') : ''}
+        ${paused ? b('timer-resume', 'Riprendi', 'player-play', 'primary') : ''}
+        ${running || paused ? b('timer-reset', 'Azzera', 'rotate') : ''}
+      </div>` : ''}
+    </section>`;
+  }
+
+  // Suono di fine tempo (sul dispositivo che l'ha avviato è sempre consentito; sugli altri dipende dal browser).
+  let audio = null;
+  const unlockAudio = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} };
+  function beep() {
+    try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 800]); } catch (e) {}
+    if (!audio) return;
+    [0, 0.6, 1.2].forEach((d, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = i === 2 ? 1100 : 880; o.connect(g); g.connect(audio.destination);
+      const at = audio.currentTime + d;
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + (i === 2 ? 0.9 : 0.4));
+      o.start(at); o.stop(at + 1);
+    });
+  }
+  const rang = new Set();
+  setInterval(() => {
+    document.querySelectorAll('[data-timer]').forEach(el => {
+      const end = Number(el.dataset.end);
+      if (!end) return;
+      const left = end - Date.now();
+      el.querySelector('[data-clock]').textContent = left > 0 ? mmss(left) : 'Tempo scaduto!';
+      if (left <= 0 && !el.classList.contains('over')) {
+        el.classList.add('over');
+        el.querySelector('[data-state]').textContent = 'Fine delle partite: segnate i punti.';
+        const pause = el.querySelector('[data-action=timer-pause]');
+        if (pause) pause.remove();
+        // Suona solo se il tempo è appena scaduto (non riaprendo la pagina molto dopo).
+        if (!rang.has(end) && left > -5000) { rang.add(end); beep(); }
+      }
+    });
+  }, 250);
+
+  function setTimer(id, tm) { const t = tourById(id); t.timer = tm; save(); }
 
   function adminTourBar(t) {
     const b = (action, label, ic, cls, extra) => `<button class="btn small ${cls || ''}" data-action="${action}" data-id="${t.id}" ${extra || ''}>${icon(ic)} ${label}</button>`;
@@ -1571,6 +1632,22 @@ const App = (() => {
   // ---------- azioni ----------
 
   const actions = {
+    'timer-start': d => {
+      unlockAudio();
+      const t = tourById(d.id), inp = document.querySelector('[data-timer] input[name=timerMin]');
+      const min = Math.min(120, Math.max(1, Math.round(Number(inp && inp.value) || t.config.minuti)));
+      setTimer(d.id, { min, end: Date.now() + min * 60000 });
+    },
+    'timer-pause': d => { const tm = tourById(d.id).timer; setTimer(d.id, { min: tm.min, left: Math.max(0, tm.end - Date.now()) }); },
+    'timer-resume': d => { unlockAudio(); const tm = tourById(d.id).timer; setTimer(d.id, { min: tm.min, end: Date.now() + tm.left }); },
+    'timer-reset': d => { if (!confirm('Azzerare il conto alla rovescia?')) return; setTimer(d.id, { min: tourById(d.id).timer.min }); },
+    'timer-full': () => {
+      unlockAudio();
+      const el = document.querySelector('[data-timer]');
+      if (!el) return;
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    },
     'close-dialog': closeDialog,
     theme: themeDialog,
     'set-theme': d => {
