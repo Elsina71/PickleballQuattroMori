@@ -2148,13 +2148,23 @@ const App = (() => {
         <form data-form="player-edit">
           <input type="hidden" name="id" value="${u.id}">
           <h2>Modifica giocatore</h2>
-          ${u.email ? `<p class="muted small">Account: ${esc(u.email)}</p>` : '<p class="muted small">Giocatore senza account.</p>'}
+          ${u.email ? `<p class="muted small">Account: ${esc(u.email)}</p>
+            <div class="notice"><span>${icon('key')} <strong>Password</strong>: per sicurezza non si può vedere né scrivere al posto dell’utente.
+              Con il pulsante gli arriva un’email con il link per sceglierne una nuova (se non la trova, guardi nello spam).</span>
+              <button type="button" class="btn small" data-action="user-reset-pw" data-id="${u.id}">${icon('mail')} Invia email per cambiare la password</button></div>`
+            : '<p class="muted small">Giocatore senza account.</p>'}
           <div class="row"><label>Nome<input name="nome" required value="${esc(u.nome)}"></label><label>Cognome<input name="cognome" required value="${esc(u.cognome)}"></label></div>
           <label>Sesso<select name="sesso" required><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${u.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <p class="muted small">Le modifiche valgono anche nei tornei e nelle classifiche in cui il giocatore compare.</p>
           <p class="form-error" hidden></p>
           <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button></div>
         </form>`);
+    },
+    'user-reset-pw': async d => {
+      const u = S().users.find(x => x.id === d.id);
+      if (!u || !u.email) return;
+      if (!confirm(`Inviare a ${u.email} l’email per cambiare la password?`)) return;
+      try { await Store.resetPassword(u.email); toast(`Email inviata a ${u.email}.`, 'ok'); } catch (e) { toast(e.message || 'Invio non riuscito.', 'err'); }
     },
     'user-delete': d => {
       const s = S();
