@@ -834,6 +834,7 @@ const App = (() => {
     if (!t.seeds) {
       out.push(b('tour-toggle-reg', t.iscrizioniAperte ? 'Chiudi iscrizioni' : 'Apri iscrizioni', t.iscrizioniAperte ? 'lock' : 'lock-open'));
       out.push(b('entry-add', 'Aggiungi iscritto', 'user-plus'));
+      if (!isPairs(t)) out.push(b('entry-bulk', 'Incolla elenco giocatori', 'list'));
       out.push(b('tour-draw', 'Sorteggio / avvia', 'arrows-shuffle', 'primary'));
     } else if (!t.closed) {
       const fs = Logic.fantasmaStage(t);
@@ -1262,6 +1263,48 @@ const App = (() => {
         <p class="form-error" hidden></p>
         <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">${self ? 'Conferma iscrizione' : 'Salva'}</button></div>
       </form>`);
+  }
+
+  // Elenco di giocatori incollato (es. da un messaggio): una persona per riga.
+  // Le righe "donne"/"femminili" e "uomini"/"maschili" cambiano il sesso delle righe che seguono.
+  function bulkDialog(t) {
+    openDialog(`
+      <form data-form="entry-bulk">
+        <input type="hidden" name="tid" value="${t.id}">
+        <h2>Incolla elenco giocatori · ${esc(t.nome)}</h2>
+        <label>Giocatori (uno per riga: nome e cognome)
+          <textarea name="elenco" rows="12" placeholder="Donne&#10;Maria Capponi&#10;Cristina Pezzotta&#10;&#10;Uomini&#10;Marco Frosinone&#10;Ugo Marceddu"></textarea></label>
+        <p class="muted small">Puoi incollare anche un messaggio intero: le righe con “donne” o “femminili” e “uomini” o “maschili” indicano il sesso dei nomi che seguono.
+          Chi è già registrato all’app viene riconosciuto dal nome; gli altri sono inseriti come non registrati.</p>
+        <div class="row">
+          <label>Sesso (se non indicato nell’elenco)<select name="sesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+          ${Logic.isRotazione(t) ? `<label>Livello<select name="livello">${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${k === '3' ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select></label>` : ''}
+        </div>
+        <p class="form-error" hidden></p>
+        <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Inserisci</button></div>
+      </form>`);
+  }
+
+  const cap = w => w.split(/([\s'-])/).map(x => (x.length > 1 || /\w/.test(x) ? x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() : x)).join('');
+
+  const NOT_NAME = new Set(['il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'una', 'uno', 'e', 'ed', 'con', 'per', 'che', 'non', 'se', 'su', 'ad', 'ogni', 'tutti', 'tutte',
+    'turno', 'turni', 'gara', 'gare', 'torneo', 'squadra', 'squadre', 'campo', 'campi', 'giocatori', 'riposo', 'punti', 'classifica', 'minuti']);
+
+  function parseBulk(text, defSex) {
+    const out = [];
+    let sex = defSex || '';
+    String(text || '').split(/\r?\n/).forEach(line => {
+      const l = line.replace(/^[\s\-–•*\d.)]+/, '').replace(/[\s\-–,;.:]+$/, '').trim();
+      if (!l) return;
+      const low = l.toLowerCase();
+      if (/\b(donne|femminil[ei]|ragazze)\b/.test(low)) { sex = 'F'; return; }
+      if (/\b(uomini|maschil[ei]|ragazzi)\b/.test(low)) { sex = 'M'; return; }
+      const parts = l.split(/\s+/);
+      // Righe di testo (frasi del messaggio) e non nomi: si saltano.
+      if (parts.length < 2 || parts.length > 4 || /[^\p{L}\s'’-]/u.test(l) || parts.some(w => NOT_NAME.has(w.toLowerCase()))) return;
+      out.push({ nome: cap(parts[0]), cognome: cap(parts.slice(1).join(' ')), sesso: sex });
+    });
+    return out;
   }
 
   // ---------- classifiche ----------
@@ -1766,6 +1809,7 @@ const App = (() => {
       save();
     },
     'entry-add': d => entryDialog(tourById(d.id), null),
+    'entry-bulk': d => bulkDialog(tourById(d.id)),
     'entry-edit': d => { const t = tourById(d.id); entryDialog(t, t.entries.find(e => e.id === d.entry)); },
     'entry-remove': d => {
       const t = tourById(d.id);
@@ -2078,6 +2122,29 @@ const App = (() => {
       closeDialog();
       location.hash = '#/tornei/' + t.id;
       save();
+    },
+    'entry-bulk': (v, f) => {
+      const t = tourById(v.tid);
+      const list = parseBulk(v.elenco, v.sesso);
+      if (!list.length) return formError(f, 'Nessun nome trovato: scrivi un giocatore per riga (nome e cognome).');
+      if (t.genere !== 'open' && list.some(x => !x.sesso)) return formError(f, 'Indica il sesso: scegline uno qui sotto oppure scrivi “Donne” e “Uomini” prima dei nomi.');
+      if (t.genere === 'M' && list.some(x => x.sesso !== 'M')) return formError(f, 'Torneo maschile: l’elenco contiene delle donne.');
+      if (t.genere === 'F' && list.some(x => x.sesso !== 'F')) return formError(f, 'Torneo femminile: l’elenco contiene degli uomini.');
+      const key = (n, c) => `${n} ${c}`.toLowerCase().replace(/\s+/g, ' ');
+      const taken = new Set(t.entries.map(e => (e.guest ? key(e.guest.nome, e.guest.cognome) : key(...userName(e.p1).split(/ (.*)/)))));
+      let added = 0, skipped = 0;
+      list.forEach(x => {
+        const k = key(x.nome, x.cognome);
+        if (taken.has(k) || (t.maxIscritti && t.entries.length >= t.maxIscritti)) { skipped++; return; }
+        const reg = S().users.filter(u => key(u.nome, u.cognome) === k);
+        const livello = Number(v.livello) || null;
+        if (reg.length === 1) t.entries.push({ id: Store.uid('e'), p1: reg[0].id, p2: null, guest: null, livello });
+        else t.entries.push({ id: Store.uid('e'), p1: null, p2: null, guest: x, livello: livello || 3 });
+        taken.add(k); added++;
+      });
+      closeDialog();
+      save();
+      toast(`${added} giocatori inseriti${skipped ? `, ${skipped} già presenti o oltre il limite` : ''}.`, 'ok');
     },
     entry: (v, f) => {
       const t = tourById(v.tid);
