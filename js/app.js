@@ -867,9 +867,9 @@ const App = (() => {
     const rot = Logic.isRotazione(t), ind = !isPairs(t);
     const counts = rot ? `<p class="muted small">${['M', 'F'].map(k => `${SESSI[k] === 'Uomo' ? 'Uomini' : 'Donne'}: <strong>${list.filter(e => entrySex(e) === k).length}</strong>`).join(' · ')}</p>` : '';
     return `${counts}<div class="table-wrap"><table class="standings">
-      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
+      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot && isAdmin() ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
       <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${e.guest ? ' <span class="chip">ospite</span>' : ''}</td>
-        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot ? `<td>${Logic.LIVELLI[e.livello || 3]}</td>` : ''}<td>${e.guest ? '—' : pts(e)}</td>
+        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && isAdmin() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${e.guest ? '—' : pts(e)}</td>
         ${isAdmin() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${t.seeds ? 'Ordine delle teste di serie usato nel sorteggio.' : 'Al sorteggio le teste di serie seguono i punti del ranking (tipologia e disciplina del torneo).'}</p>`;
@@ -1238,6 +1238,9 @@ const App = (() => {
     return null;
   }
 
+  // Livello di gioco facoltativo: il trattino vuol dire nessun livello.
+  const levelOptions = sel => `<option value="" ${!sel ? 'selected' : ''}>— (nessun livello)</option>` + Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === Number(sel) ? 'selected' : ''}>${k} · ${l}</option>`).join('');
+
   function entryDialog(t, entry) {
     const inT = new Set(t.entries.filter(e => e !== entry).flatMap(Logic.entryPlayers));
     const free = u => !inT.has(u.id);
@@ -1257,7 +1260,7 @@ const App = (() => {
             <div class="row"><label>Nome<input name="gNome" value="${esc(g ? g.nome : '')}"></label><label>Cognome<input name="gCognome" value="${esc(g ? g.cognome : '')}"></label></div>
             <label>Sesso<select name="gSesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${g && g.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           </div>` : ''}
-          ${rot ? `<label>Livello<select name="livello">${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === ((entry && entry.livello) || 3) ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select></label>` : ''}`}
+          ${rot ? `<label>Livello<select name="livello">${levelOptions(entry && entry.livello)}</select></label>` : ''}`}
         ${doubles ? `<label>Compagno/a<select name="p2"><option value="">Da definire (cerco compagno)</option>${playerOptions(x => free(x) && (!self || x.id !== u.id), entry && entry.p2)}</select></label>
           <p class="muted small">Il compagno deve essere registrato nell’app. Se non lo trovi, lascia “da definire”: l’organizzazione completerà la coppia.</p>` : ''}
         <p class="form-error" hidden></p>
@@ -1278,7 +1281,7 @@ const App = (() => {
           Chi è già registrato all’app viene riconosciuto dal nome; gli altri sono inseriti come non registrati.</p>
         <div class="row">
           <label>Sesso (se non indicato nell’elenco)<select name="sesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
-          ${Logic.isRotazione(t) ? `<label>Livello<select name="livello">${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${k === '3' ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select></label>` : ''}
+          ${Logic.isRotazione(t) ? `<label>Livello<select name="livello">${levelOptions(null)}</select></label>` : ''}
         </div>
         <p class="form-error" hidden></p>
         <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Inserisci</button></div>
@@ -2139,7 +2142,7 @@ const App = (() => {
         const reg = S().users.filter(u => key(u.nome, u.cognome) === k);
         const livello = Number(v.livello) || null;
         if (reg.length === 1) t.entries.push({ id: Store.uid('e'), p1: reg[0].id, p2: null, guest: null, livello });
-        else t.entries.push({ id: Store.uid('e'), p1: null, p2: null, guest: x, livello: livello || 3 });
+        else t.entries.push({ id: Store.uid('e'), p1: null, p2: null, guest: x, livello });
         taken.add(k); added++;
       });
       closeDialog();
@@ -2157,7 +2160,7 @@ const App = (() => {
         const same = x => x.guest && x.id !== v.eid && `${x.guest.nome} ${x.guest.cognome}`.toLowerCase() === `${guest.nome} ${guest.cognome}`.toLowerCase();
         if (t.entries.some(same)) return formError(f, 'Questo giocatore è già iscritto.');
         if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
-        const data = { p1: null, p2: null, guest, livello: Number(v.livello) || 3 };
+        const data = { p1: null, p2: null, guest, livello: Number(v.livello) || null };
         if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
         else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
         closeDialog();
@@ -2171,7 +2174,7 @@ const App = (() => {
       const gErr = genderError(t, [v.p1, v.p2]);
       if (gErr) return formError(f, gErr);
       if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
-      const data = { p1: v.p1, p2: v.p2 || null, guest: null, livello: Number(v.livello) || (v.eid ? t.entries.find(e => e.id === v.eid).livello : null) || null };
+      const data = { p1: v.p1, p2: v.p2 || null, guest: null, livello: 'livello' in v ? Number(v.livello) || null : (v.eid && t.entries.find(e => e.id === v.eid).livello) || null };
       if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
       else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
       closeDialog();
