@@ -773,23 +773,38 @@ const App = (() => {
         ${running && left > 0 ? b('timer-pause', 'Pausa', 'player-pause') : ''}
         ${paused ? b('timer-resume', 'Riprendi', 'player-play', 'primary') : ''}
         ${running || paused ? b('timer-reset', 'Azzera', 'rotate') : ''}
-      </div>` : ''}
+        ${b('timer-sound', 'Prova jingle', 'music')}
+      </div>` : !audioOn() ? `<div class="timer-ctl">${b('timer-sound', 'Attiva suono di fine tempo', 'volume')}</div>` : ''}
     </section>`;
   }
 
-  // Suono di fine tempo (sul dispositivo che l'ha avviato è sempre consentito; sugli altri dipende dal browser).
+  // Jingle di fine tempo, generato dal browser (nessun file audio). Sul dispositivo che ha avviato il tempo
+  // suona sempre; sugli altri telefoni il browser lo consente solo dopo un tocco su "Attiva suono".
   let audio = null;
   const unlockAudio = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} };
-  function beep() {
-    try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 800]); } catch (e) {}
+  const audioOn = () => !!audio;
+  function note(freq, at, dur, vol, type) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || 'triangle'; o.frequency.value = freq;
+    o.connect(g); g.connect(audio.destination);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.start(at); o.stop(at + dur + 0.05);
+  }
+  function jingle() {
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 700]); } catch (e) {}
     if (!audio) return;
-    [0, 0.6, 1.2].forEach((d, i) => {
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = i === 2 ? 1100 : 880; o.connect(g); g.connect(audio.destination);
-      const at = audio.currentTime + d;
-      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + (i === 2 ? 0.9 : 0.4));
-      o.start(at); o.stop(at + 1);
+    const C5 = 523.25, E5 = 659.25, G5 = 783.99, A5 = 880, C6 = 1046.5, E6 = 1318.5, G4 = 392;
+    const t0 = audio.currentTime + 0.05, q = 0.16;
+    // Fanfara: tre note in salita, ripresa e accordo finale.
+    [[G4, 0], [C5, 1], [E5, 2], [G5, 3], [E5, 4.5], [G5, 5.5]].forEach(([f, k]) => {
+      note(f, t0 + k * q, 0.28, 0.35); note(f * 2, t0 + k * q, 0.2, 0.06, 'square');
     });
+    const end = t0 + 7 * q;
+    [C5, E5, G5, C6].forEach(f => note(f, end, 1.6, 0.22));
+    note(C6, end + 0.05, 1.4, 0.05, 'square');
+    [A5, C6, E6].forEach((f, i) => note(f, end + 1.0 + i * 0.09, 0.5, 0.12));
   }
   const rang = new Set();
   setInterval(() => {
@@ -804,7 +819,7 @@ const App = (() => {
         const pause = el.querySelector('[data-action=timer-pause]');
         if (pause) pause.remove();
         // Suona solo se il tempo è appena scaduto (non riaprendo la pagina molto dopo).
-        if (!rang.has(end) && left > -5000) { rang.add(end); beep(); }
+        if (!rang.has(end) && left > -5000) { rang.add(end); jingle(); }
       }
     });
   }, 250);
@@ -1641,6 +1656,12 @@ const App = (() => {
     'timer-pause': d => { const tm = tourById(d.id).timer; setTimer(d.id, { min: tm.min, left: Math.max(0, tm.end - Date.now()) }); },
     'timer-resume': d => { unlockAudio(); const tm = tourById(d.id).timer; setTimer(d.id, { min: tm.min, end: Date.now() + tm.left }); },
     'timer-reset': d => { if (!confirm('Azzerare il conto alla rovescia?')) return; setTimer(d.id, { min: tourById(d.id).timer.min }); },
+    'timer-sound': () => {
+      unlockAudio();
+      jingle();
+      // Il pulsante "Attiva suono" sparisce una volta attivato.
+      setTimeout(render, 300);
+    },
     'timer-full': () => {
       unlockAudio();
       const el = document.querySelector('[data-timer]');
@@ -2149,7 +2170,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {
