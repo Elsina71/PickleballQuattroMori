@@ -1192,26 +1192,44 @@ const App = (() => {
     const all = roundPlayers(t).slice().sort((a, b) => plain(pname(t, a)).localeCompare(plain(pname(t, b))));
     const sel = (name, cur) => `<select name="${name}">${all.map(id => `<option value="${id}" ${id === cur ? 'selected' : ''}>${pname(t, id)}</option>`).join('')}</select>`;
     return `<details class="players-edit"><summary>${icon('users')} Hanno giocato altri giocatori? Correggi la gara</summary>
-      <p class="muted small">Scegli chi ha giocato davvero in questa gara. Il risultato resta; chi riposa nel turno ${x.r + 1} si aggiorna da solo.</p>
+      <p class="muted small">Scegli chi ha giocato davvero in questa gara. Se scegli qualcuno di un’altra gara dello stesso turno, i due si scambiano di posto.
+        I risultati restano dove sono; chi riposa nel turno ${x.r + 1} si aggiorna da solo.</p>
       <div class="row"><label>Coppia 1${sel('pa1', x.m.a[0])}${sel('pa2', x.m.a[1])}</label><label>Coppia 2${sel('pb1', x.m.b[0])}${sel('pb2', x.m.b[1])}</label></div>
     </details>`;
   }
 
-  // Applica la correzione. Restituisce un messaggio di errore, oppure null; changed dice se qualcosa è cambiato.
+  // Applica la correzione. Se si sceglie chi gioca in un'altra gara dello stesso turno, i due si scambiano di posto
+  // (anche i risultati delle gare restano dove sono). Restituisce { err, changed, swapped: [nomi gare toccate] }.
   function applyPlayers(t, v) {
     const x = roundOf(t, v.key);
-    if (!x || !v.pa1) return { err: null, changed: false };
-    const a = [v.pa1, v.pa2], b = [v.pb1, v.pb2], ids = a.concat(b);
-    if (new Set(ids).size !== 4) return { err: 'Nella gara ci sono giocatori ripetuti.' };
-    const busyElsewhere = ids.filter(id => x.rd.matches.some(o => o.key !== v.key && o.a.concat(o.b).includes(id)));
-    if (busyElsewhere.length) return { err: `${busyElsewhere.map(id => plain(pname(t, id))).join(', ')} gioca già in un’altra gara del turno ${x.r + 1}: correggi prima quella.` };
-    if (a.join() === x.m.a.join() && b.join() === x.m.b.join()) return { err: null, changed: false };
-    x.m.a = a; x.m.b = b;
-    const playing = new Set(x.rd.matches.flatMap(o => o.a.concat(o.b)));
-    x.rd.rest = roundPlayers(t).filter(id => !playing.has(id));
+    if (!x || !v.pa1) return { err: null, changed: false, swapped: [] };
+    const want = [v.pa1, v.pa2, v.pb1, v.pb2];
+    if (new Set(want).size !== 4) return { err: 'Nella gara ci sono giocatori ripetuti.' };
+    const cur = x.m.a.concat(x.m.b);
+    if (want.join() === cur.join()) return { err: null, changed: false, swapped: [] };
+    const touched = new Set();
+    want.forEach((nw, k) => {
+      const old = cur[k];
+      if (nw === old || cur.includes(nw)) return;
+      // nw è in un'altra gara del turno: prende il posto di old là (scambio); se riposava, old va a riposo.
+      x.rd.matches.forEach((o, oi) => {
+        if (o.key === v.key) return;
+        ['a', 'b'].forEach(side => {
+          const i = o[side].indexOf(nw);
+          if (i < 0) return;
+          o[side] = o[side].slice(); o[side][i] = old; touched.add(oi);
+          const r = t.results[o.key];
+          if (r && r.a) { r.a = o.a; r.b = o.b; }
+        });
+      });
+    });
+    x.m.a = want.slice(0, 2); x.m.b = want.slice(2);
+    const playing = x.rd.matches.flatMap(o => o.a.concat(o.b));
+    if (new Set(playing).size !== playing.length) return { err: 'Correzione non valida: un giocatore risulterebbe in due gare.' };
+    x.rd.rest = roundPlayers(t).filter(id => !playing.includes(id));
     const res = t.results[v.key];
-    if (res && res.a) { res.a = a; res.b = b; }
-    return { err: null, changed: true };
+    if (res && res.a) { res.a = x.m.a; res.b = x.m.b; }
+    return { err: null, changed: true, swapped: [...touched].map(i => `Campo ${i + 1}`) };
   }
 
   function resultDialog(t, key) {
@@ -2414,7 +2432,8 @@ const App = (() => {
       const t = tourById(v.tid), m = findMatch(t, v.key);
       const fix = applyPlayers(t, v);
       if (fix.err) return formError(f, fix.err);
-      const done = msg => { closeDialog(); save(); if (msg) toast(msg, 'ok'); };
+      const also = fix.swapped && fix.swapped.length ? ` Scambio fatto anche in: ${fix.swapped.join(', ')}.` : '';
+      const done = msg => { closeDialog(); save(); if (msg) toast(msg + also, 'ok'); };
       if (t.tempo) {
         const pa = num(v.pa), pb = num(v.pb);
         if (pa == null && pb == null && (fix.changed || !t.results[v.key])) return fix.changed ? done('Giocatori della gara corretti.') : formError(f, 'Inserisci i punti di entrambe le coppie.');
@@ -2422,9 +2441,7 @@ const App = (() => {
         const mm = findMatch(t, v.key);
         t.results[v.key] = { a: mm.a, b: mm.b, pa, pb, closed: true };
         if (fix.changed) return done('Giocatori e risultato salvati.');
-        closeDialog();
-        save();
-        return;
+        return done('');
       }
       const n = Number(t.config.sets) === 3 ? 3 : 1, sets = [];
       if (fix.changed && ![...Array(n).keys()].some(i => num(v['a' + i]) != null || num(v['b' + i]) != null) && !t.results[v.key]) return done('Giocatori della gara corretti.');
