@@ -746,9 +746,120 @@ const App = (() => {
         : u ? `<button class="btn primary small" data-action="tour-join" data-id="${t.id}" ${full ? 'disabled' : ''}>${full ? 'Completo' : 'Iscriviti'}</button>`
         : '<a class="btn small" href="#/profilo">Accedi per iscriverti</a>'}</div>` : ''}
       ${isAdmin() ? adminTourBar(t) : ''}
+      ${pdfSections(t).length ? `<p class="pdf-row"><button type="button" class="btn small" data-action="tour-pdf" data-id="${t.id}">${icon('file-download')} Scarica calendario (PDF)</button></p>` : ''}
       ${timerBlock(t)}
       <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${l}</button>`).join('')}</nav>
       <div class="tab-body">${body}</div>`;
+  }
+
+  // ---------- calendario delle gare in PDF ----------
+  // Turni / gironi con campo, coppie, chi riposa e lo spazio per i punti (o il risultato, se già inserito).
+  const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/\s+/g, ' ').trim(); };
+
+  function pdfSections(t) {
+    const out = [];
+    const row = (label, a, b, m) => [label, plain(a), plain(b), m.bye ? 'passa il turno' : m.stats ? scoreText(m) : ''];
+    if (t.tempo) {
+      const ms = Logic.tempoMatches(t), rot = t.tempo.mode === 'rotazione';
+      t.tempo.rounds.forEach((rd, r) => out.push({
+        title: `Turno ${r + 1}`,
+        rows: ms.filter(m => m.round === r).map((m, i) => row(`Campo ${i + 1}`, sideName(t, m.a), sideName(t, m.b), m)),
+        rest: rd.rest.map(id => plain(rot ? pname(t, id) : teamName(t, id)))
+      }));
+    } else if (t.americana) {
+      const ms = Logic.americanaMatches(t);
+      t.americana.rounds.forEach((rd, r) => out.push({
+        title: `Turno ${r + 1}`,
+        rows: ms.filter(m => m.round === r).map((m, i) => row(`Campo ${i + 1}`, sideName(t, m.a), sideName(t, m.b), m)),
+        rest: rd.rest.map(id => plain(pname(t, id)))
+      }));
+    } else if (t.fantasma) {
+      t.fantasma.pools.forEach((p, pi) => {
+        const ms = Logic.fantasmaPoolMatches(t, pi);
+        p.rounds.forEach((rd, r) => out.push({
+          title: `Girone ${p.name} · Turno ${r + 1}`,
+          rows: ms.filter(m => m.round === r).map((m, i) => row(`Gara ${i + 1}`, sideName(t, m.a), sideName(t, m.b), m)),
+          rest: rd.rest.map(id => plain(pname(t, id)))
+        }));
+      });
+    } else if (t.pools) {
+      t.pools.forEach((p, pi) => {
+        const ms = Logic.poolMatches(t, pi), single = t.formato === 'girone_unico';
+        [...new Set(ms.map(m => m.round))].forEach(r => {
+          const list = ms.filter(m => m.round === r);
+          const rest = p.type === 'rr' && p.teamIds.length % 2 ? p.teamIds.filter(id => !list.some(m => m.a === id || m.b === id)) : [];
+          out.push({
+            title: `${single ? 'Girone unico' : 'Girone ' + p.name} · Turno ${r}`,
+            rows: list.map((m, i) => { const n = teamNames(t, m, m.from ? [`${m.from[0]} ${labelOf(t, m.from[1])}`, `${m.from[0]} ${labelOf(t, m.from[2])}`] : null); return row(m.label || `Gara ${i + 1}`, n[0], n[1], m); }),
+            rest: rest.map(id => plain(entryLabel(t, id)))
+          });
+        });
+      });
+    }
+    return out.filter(x => x.rows.length);
+  }
+
+  // Le librerie per il PDF si caricano solo quando servono.
+  function loadScript(src) {
+    return new Promise((ok, ko) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = ko; document.head.appendChild(el); });
+  }
+  async function pdfLibs() {
+    if (!window.jspdf) await loadScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+    if (!window.jspdf.jsPDF.API.autoTable) await loadScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+    return window.jspdf.jsPDF;
+  }
+
+  async function tourPdf(t) {
+    let JsPDF;
+    try { JsPDF = await pdfLibs(); } catch (e) { return toast('Non riesco a creare il PDF: controlla la connessione e riprova.', 'err'); }
+    const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 14;
+    const green = [46, 125, 79], c = t.config;
+    // Intestazione
+    doc.setFillColor(...green); doc.rect(0, 0, W, 26, 'F');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
+    doc.text(t.nome, M, 12);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    const club = S().settings.nome;
+    doc.text(`${club}${t.data ? ' · ' + fmtDate(t.data, true) : ''}${t.luogo && t.luogo !== club ? ' · ' + t.luogo : ''}`, M, 19);
+    doc.setTextColor(40);
+    const info = [Logic.FORMATS[t.formato], `${DISCIPLINE[t.disciplina]} ${GENERI[t.genere] || ''}`.trim(),
+      Logic.isRotazione(t) ? `gare da ${c.minuti} min · ${c.turni} turni · ${c.campi} campi · compagno diverso a ogni turno`
+        : t.tempo ? `gare da ${c.minuti} min` : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}`].join('  ·  ');
+    const infoLines = doc.splitTextToSize(info, W - 2 * M);
+    doc.setFontSize(9); doc.text(infoLines, M, 33);
+    let y = 33 + infoLines.length * 4 + 7;
+    const scoreHead = t.tempo ? 'Punti' : 'Risultato';
+    const pairs = Logic.isRotazione(t) || t.americana || t.fantasma, side = pairs ? 'Coppia' : 'Squadra';
+    const sideW = (W - 2 * M - 20 - 9 - 30) / 2;
+    pdfSections(t).forEach(sec => {
+      const need = 10 + (sec.rows.length + 1) * 8 + (sec.rest.length ? 7 : 0);
+      if (y + need > H - 14) { doc.addPage(); y = 16; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...green);
+      doc.text(sec.title, M, y); y += 2;
+      doc.autoTable({
+        startY: y, margin: { left: M, right: M },
+        head: [['', side, '', side, scoreHead]],
+        body: sec.rows.map(r => [r[0], r[1], 'vs', r[2], r[3] || '____  -  ____']),
+        theme: 'grid', styles: { fontSize: 10, cellPadding: 2.2, valign: 'middle', textColor: 30 },
+        headStyles: { fillColor: green, textColor: 255, fontSize: 9 },
+        columnStyles: { 0: { cellWidth: 20, fontStyle: 'bold' }, 1: { cellWidth: sideW }, 2: { cellWidth: 9, halign: 'center', textColor: 120 }, 3: { cellWidth: sideW }, 4: { cellWidth: 30, halign: 'center' } }
+      });
+      y = doc.lastAutoTable.finalY + 5;
+      if (sec.rest.length) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(70);
+        const lines = doc.splitTextToSize(`Riposa${sec.rest.length > 1 ? 'no' : ''}: ${sec.rest.join(', ')}`, W - 2 * M);
+        doc.text(lines, M, y); y += lines.length * 4.5 + 4;
+      }
+      y += 3;
+    });
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFontSize(8); doc.setTextColor(130);
+      doc.text(`${t.nome} · calendario stampato il ${new Date().toLocaleDateString('it-IT')}`, M, H - 7);
+      doc.text(`Pagina ${i} di ${n}`, W - M, H - 7, { align: 'right' });
+    }
+    doc.save(`Calendario ${t.nome.replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`);
   }
 
   // ---------- conto alla rovescia delle gare a tempo ----------
@@ -1753,6 +1864,7 @@ const App = (() => {
   // ---------- azioni ----------
 
   const actions = {
+    'tour-pdf': d => tourPdf(tourById(d.id)),
     'timer-start': d => {
       unlockAudio();
       const t = tourById(d.id), inp = document.querySelector('[data-timer] input[name=timerMin]');
@@ -2333,7 +2445,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
 
   document.addEventListener('click', e => {
