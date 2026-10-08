@@ -1241,22 +1241,52 @@ const App = (() => {
   // Giocatore senza account (inserito dall'organizzatore): entra anche nell'elenco generale "Utenti e giocatori",
   // così si ritrova nei tornei successivi e prende i punti in classifica. Se c'è già qualcuno con lo stesso nome si usa quello.
   const nameKey = (n, c) => `${n} ${c}`.toLowerCase().replace(/\s+/g, ' ').trim();
-  function playerFor(g) {
+  const byPref = (x, y) => (y.email ? 1 : 0) - (x.email ? 1 : 0) || (x.id < y.id ? -1 : 1);
+  function playerFor(g, newId) {
     const same = S().users.filter(u => nameKey(u.nome, u.cognome) === nameKey(g.nome, g.cognome) && (!g.sesso || !u.sesso || u.sesso === g.sesso));
-    if (same.length === 1) return same[0];
-    const u = { id: Store.uid('u'), nome: g.nome, cognome: g.cognome, sesso: g.sesso || '', email: '', pw: '', role: 'user', tel: '' };
+    if (same.length) return same.sort(byPref)[0];
+    const u = { id: newId || Store.uid('u'), nome: g.nome, cognome: g.cognome, sesso: g.sesso || '', email: '', pw: '', role: 'user', tel: '' };
     S().users.push(u);
     return u;
   }
 
   // Iscritti "ospite" inseriti prima che finissero nell'elenco generale: si collegano a un giocatore senza account.
+  // L'id del nuovo giocatore dipende dall'iscrizione, così ripetere l'operazione non crea doppioni.
   function adoptGuests() {
     let changed = false;
     S().tournaments.forEach(t => t.entries.forEach(e => {
       if (!e.guest || e.p1) return;
-      e.p1 = playerFor(e.guest).id; e.guest = null; changed = true;
+      e.p1 = playerFor(e.guest, 'ug' + e.id).id; e.guest = null; changed = true;
     }));
     return changed;
+  }
+
+  // Unisce i giocatori senza account con lo stesso nome e sesso (doppioni): si tiene il primo,
+  // iscrizioni, prenotazioni e corsi passano a lui. Gli account registrati non vengono mai toccati.
+  const localId = id => /^u[a-z0-9]/.test(id) && id.length < 24;
+  function mergeDuplicates() {
+    const s = S(), groups = {};
+    s.users.filter(u => !u.email && localId(u.id)).forEach(u => { (groups[nameKey(u.nome, u.cognome) + '|' + (u.sesso || '')] ||= []).push(u); });
+    const map = {};
+    Object.values(groups).forEach(g => {
+      if (g.length < 2) return;
+      g.sort(byPref);
+      g.slice(1).forEach(u => { map[u.id] = g[0].id; });
+    });
+    if (!Object.keys(map).length) return false;
+    const to = id => map[id] || id;
+    s.tournaments.forEach(t => t.entries.forEach(e => { e.p1 = e.p1 && to(e.p1); e.p2 = e.p2 && to(e.p2); }));
+    s.bookings.forEach(b => { if (b.userId) b.userId = to(b.userId); });
+    s.courses.forEach(c => { c.iscritti = [...new Set(c.iscritti.map(to))]; });
+    s.users = s.users.filter(u => !map[u.id]);
+    return true;
+  }
+
+  // Sistemazioni automatiche dei dati, solo per l'admin e solo con tutti i dati arrivati.
+  function fixData() {
+    if (!Store.ready || !isAdmin() || (window.Cloud && !Cloud.allUsers)) return false;
+    const a = adoptGuests(), b = mergeDuplicates();
+    return a || b;
   }
 
   // Livello di gioco facoltativo: il trattino vuol dire nessun livello.
@@ -1669,7 +1699,7 @@ const App = (() => {
     const u0 = me();
     // Stile salvato nel profilo: si applica quando l'utente accede.
     if (u0 && u0.tema && u0.id + u0.tema !== themeFor) { themeFor = u0.id + u0.tema; applyTheme(u0.tema); }
-    if (Store.ready && isAdmin() && adoptGuests()) { save(); return; }
+    if (fixData()) { save(); return; }
     let html;
     if (!Store.ready && page !== 'profilo') html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);

@@ -131,13 +131,14 @@ onAuthStateChanged(auth, async u => {
   raw.users = {};
   raw.admins = new Set();
   raw.notifiche = {};
+  allUsers = false;
   if (u) {
     isAdmin = isMain(u.uid);
     if (!isAdmin) {
       try { isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists(); } catch (e) { isAdmin = false; }
     }
     if (isAdmin) {
-      privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); }));
+      privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); allUsers = true; }));
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
     } else {
@@ -153,6 +154,8 @@ onAuthStateChanged(auth, async u => {
 // Per ogni raccolta si confronta lo stato dell'app con l'ultimo contenuto noto e si scrivono solo i documenti cambiati.
 
 let last = null;
+// L'admin ha ricevuto i dati privati (email) di tutti gli utenti: si può distinguere chi ha un account.
+let allUsers = false;
 
 function shapes(st) {
   const d = { data: {}, players: {}, users: {}, admins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
@@ -277,6 +280,7 @@ async function resetPassword(email) {
 window.Cloud = {
   get user() { return user; },
   get isAdmin() { return isAdmin; },
+  get allUsers() { return allUsers; },
   get lastError() { return lastError; },
   get verified() { return !!user && user.emailVerified; },
   resendVerification,
