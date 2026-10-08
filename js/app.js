@@ -45,11 +45,15 @@ const App = (() => {
     return u ? `${u.nome} ${u.cognome}` : '—';
   }
 
+  // Nome dell'iscritto: giocatore registrato oppure ospite inserito dall'organizzatore.
+  const guestName = e => (e && e.guest ? `${e.guest.nome} ${e.guest.cognome}` : null);
+  const entrySex = e => (e && e.guest ? e.guest.sesso : (S().users.find(u => u.id === (e && e.p1)) || {}).sesso || '');
+
   function entryLabel(t, id) {
     if (id === Logic.BYE) return 'bye';
     const e = t.entries.find(x => x.id === id);
     if (!e) return '—';
-    const names = [userName(e.p1)];
+    const names = [guestName(e) || userName(e.p1)];
     if (isPairs(t)) names.push(e.p2 ? userName(e.p2) : '<em>compagno da definire</em>');
     return names.map(n => (n.startsWith('<em>') ? n : esc(n))).join(' / ');
   }
@@ -145,7 +149,9 @@ const App = (() => {
   }
 
   // Nome del giocatore iscritto (formule individuali).
-  const pname = (t, id) => { const e = t.entries.find(x => x.id === id); return esc(e ? userName(e.p1) : '—'); };
+  const pname = (t, id) => { const e = t.entries.find(x => x.id === id); return esc(e ? guestName(e) || userName(e.p1) : '—'); };
+  // Lato di una gara: squadra (id) oppure coppia del turno ([id, id]).
+  const sideName = (t, side) => (Array.isArray(side) ? side.map(id => pname(t, id)).join(' + ') : teamName(t, side));
 
   function tourCard(t) {
     return `
@@ -693,7 +699,7 @@ const App = (() => {
     if (Logic.hasBracket(t.formato) && (t.bracket || t.pools)) tabs.push(['tabellone', 'Tabellone']);
     if (t.americana) tabs.push(['turni', 'Turni'], ['live', 'Classifica live']);
     if (t.fantasma) tabs.push(['fgironi', 'Gironi'], ['fko', 'Fase finale']);
-    if (t.tempo) tabs.push(['tgare', 'Gare'], ['tclass', 'Classifica']);
+    if (t.tempo) tabs.push(['tgare', t.tempo.mode === 'rotazione' ? 'Turni' : 'Gare'], ['tclass', 'Classifica']);
     if (t.seeds) tabs.push(['finale', 'Classifica finale']);
     return tabs;
   }
@@ -708,7 +714,8 @@ const App = (() => {
     const myEntry = u && t.entries.find(e => e.p1 === u.id || e.p2 === u.id);
     const full = t.maxIscritti && t.entries.length >= t.maxIscritti;
     const c = t.config;
-    const scoring = t.formato === 'americana_tempo' ? `gare da ${c.minuti} min · max ${c.maxPartite} partite a squadra`
+    const scoring = Logic.isRotazione(t) ? `gare da ${c.minuti} min · ${c.turni} turni · ${c.campi} campi · compagno diverso a ogni turno`
+      : t.formato === 'americana_tempo' ? `gare da ${c.minuti} min · max ${c.maxPartite} partite a squadra`
       : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}${c.sets == 3 && c.puntiDecisivo != c.punti ? ` (terzo ai ${c.puntiDecisivo})` : ''}`;
 
     let body = '';
@@ -776,10 +783,13 @@ const App = (() => {
     const pts = e => Logic.round2(Logic.entryPlayers(e).reduce((s, id) => s + (rank[id] || 0), 0));
     const list = t.seeds ? t.seeds.map(id => t.entries.find(e => e.id === id)).filter(Boolean) : t.entries.slice().sort((a, b) => pts(b) - pts(a));
     if (!list.length) return empty('Ancora nessun iscritto.', 'users');
-    return `<div class="table-wrap"><table class="standings">
-      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th><th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
-      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}</td><td>${pts(e)}</td>
-        ${isAdmin() && !t.seeds ? `<td class="right">${isPairs(t) ? `<button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> ` : ''}<button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
+    const rot = Logic.isRotazione(t), ind = !isPairs(t);
+    const counts = rot ? `<p class="muted small">${['M', 'F'].map(k => `${SESSI[k] === 'Uomo' ? 'Uomini' : 'Donne'}: <strong>${list.filter(e => entrySex(e) === k).length}</strong>`).join(' · ')}</p>` : '';
+    return `${counts}<div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
+      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${e.guest ? ' <span class="chip">ospite</span>' : ''}</td>
+        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot ? `<td>${Logic.LIVELLI[e.livello || 3]}</td>` : ''}<td>${e.guest ? '—' : pts(e)}</td>
+        ${isAdmin() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${t.seeds ? 'Ordine delle teste di serie usato nel sorteggio.' : 'Al sorteggio le teste di serie seguono i punti del ranking (tipologia e disciplina del torneo).'}</p>`;
   }
@@ -884,7 +894,7 @@ const App = (() => {
     const pl = Logic.placements(t);
     if (!pl) return empty('La classifica finale sarà disponibile quando tutte le partite saranno concluse.', 'hourglass');
     const rows = Object.entries(pl).sort((a, b) => a[1] - b[1]);
-    const individual = Logic.isIndividual(t.formato), pts = Logic.givesPoints(S(), t), half = t.disciplina === 'doppio' || individual || !!t.tempo;
+    const individual = Logic.isIndividual(t.formato) || Logic.isRotazione(t), pts = Logic.givesPoints(S(), t), half = t.disciplina === 'doppio' || individual || !!t.tempo;
     return `<div class="table-wrap"><table class="standings">
       <thead><tr><th>Pos.</th><th>${individual ? 'Giocatore' : 'Squadra'}</th>${pts ? `${half ? '<th>Punti coppia</th>' : ''}<th>Punti a giocatore${Number(t.coefficiente) !== 1 ? ` (×${t.coefficiente})` : ''}</th>` : ''}</tr></thead>
       <tbody>${rows.map(([id, place]) => `<tr class="${place <= 3 ? 'medal m' + place : ''}"><td>${place}°</td>
@@ -900,7 +910,35 @@ const App = (() => {
     return team && team.players ? team.players.map(eid => pname(t, eid)).join(' / ') : entryLabel(t, id);
   }
 
+  function tabRotazioneRounds(t) {
+    const ms = Logic.tempoMatches(t);
+    const played = {};
+    t.tempo.rounds.forEach(rd => rd.matches.forEach(m => m.a.concat(m.b).forEach(id => { played[id] = (played[id] || 0) + 1; })));
+    const n = Object.values(played), lo = Math.min(...n), hi = Math.max(...n);
+    const intro = `<p class="muted small">Gare a tempo (${t.config.minuti} minuti) su ${t.config.campi} campi: conta il totale dei punti fatti.
+      A ogni turno si gioca con un compagno diverso${t.genere === 'misto' ? ' (sempre uomo + donna)' : ''}.
+      ${lo === hi ? `Ogni giocatore gioca <strong>${lo}</strong> partite.` : `Partite per giocatore: da ${lo} a ${hi}.`}</p>`;
+    return intro + t.tempo.rounds.map((rd, r) => `
+      <section class="card"><h3>Turno ${r + 1}</h3>
+        ${ms.filter(m => m.round === r).map((m, i) => pairRow(t, m, true, `Campo ${i + 1}`)).join('')}
+        ${rd.rest.length ? `<p class="muted small">${icon('coffee')} Riposa${rd.rest.length > 1 ? 'no' : ''}: <strong>${rd.rest.map(id => pname(t, id)).join(', ')}</strong></p>` : `<p class="muted small">${icon('coffee')} Nessuno riposa in questo turno.</p>`}
+      </section>`).join('');
+  }
+
+  function tabRotazioneStandings(t) {
+    const rows = Logic.rotazioneStandings(t);
+    const done = Logic.tempoComplete(t) || t.closed;
+    return `<div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">Partite</th><th title="Punti fatti">Punti fatti</th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="${done && r.pos <= 3 ? 'medal m' + r.pos : ''}"><td>${r.pos}</td><td class="name">${pname(t, r.id)}</td>
+        <td>${r.played}</td><td><strong>${r.pf}</strong></td></tr>`).join('')}</tbody>
+    </table></div>
+    <p class="muted small">Classifica individuale per totale dei punti fatti: a ogni giocatore vanno i punti realizzati dalla sua coppia in ogni gara. A pari punti, stessa posizione.
+      ${t.closed && !Logic.tempoComplete(t) ? 'Torneo interrotto dall’organizzatore: vale la classifica al momento dello stop.' : ''}</p>`;
+  }
+
   function tabTempoRounds(t) {
+    if (t.tempo.mode === 'rotazione') return tabRotazioneRounds(t);
     const ms = Logic.tempoMatches(t);
     const intro = `<p class="muted small">Gare a tempo (${t.config.minuti} minuti): vince chi fa più punti, il pareggio è possibile.
       Ogni squadra gioca al massimo ${t.config.maxPartite} partite.</p>`;
@@ -916,6 +954,7 @@ const App = (() => {
   }
 
   function tabTempoStandings(t) {
+    if (t.tempo.mode === 'rotazione') return tabRotazioneStandings(t);
     const rows = Logic.tempoStandings(t);
     const q = r => { const v = Logic.quoziente(r); return v === Infinity ? '∞' : v.toFixed(3).replace('.', ','); };
     const done = Logic.tempoComplete(t);
@@ -954,12 +993,12 @@ const App = (() => {
         <form data-form="result">
           <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="key" value="${key}">
           <h2>Risultato</h2>
-          <p class="muted small">Gara a tempo: inserisci i punti fatti da ciascuna squadra allo scadere (il pareggio è ammesso).</p>
+          <p class="muted small">Gara a tempo: inserisci i punti fatti da ciascuna coppia allo scadere (il pareggio è ammesso).</p>
           <div class="score-grid">
-            <span></span><strong>${teamName(t, m.a)}</strong><strong>${teamName(t, m.b)}</strong>
+            <span></span><strong>${sideName(t, m.a)}</strong><strong>${sideName(t, m.b)}</strong>
             <span class="muted">Punti</span>
-            <input type="number" inputmode="numeric" min="0" max="999" name="pa" value="${r0.pa != null ? r0.pa : ''}" required aria-label="Punti ${teamName(t, m.a)}">
-            <input type="number" inputmode="numeric" min="0" max="999" name="pb" value="${r0.pb != null ? r0.pb : ''}" required aria-label="Punti ${teamName(t, m.b)}">
+            <input type="number" inputmode="numeric" min="0" max="999" name="pa" value="${r0.pa != null ? r0.pa : ''}" required aria-label="Punti ${sideName(t, m.a).replace(/<[^>]+>/g, '')}">
+            <input type="number" inputmode="numeric" min="0" max="999" name="pb" value="${r0.pb != null ? r0.pb : ''}" required aria-label="Punti ${sideName(t, m.b).replace(/<[^>]+>/g, '')}">
           </div>
           <p class="form-error" hidden></p>
           <div class="actions">
@@ -1043,15 +1082,18 @@ const App = (() => {
         </fieldset>
         <label class="check" data-show="gironi_ko,eliminazione"><input type="checkbox" name="thirdPlace" ${c.thirdPlace ? 'checked' : ''}> Finale 3°/4° posto</label>
         <fieldset data-show="americana_tempo"><legend>Americana a tempo</legend>
-          <label>Squadre<select name="squadre">
-            <option value="iscrizione" ${c.squadre !== 'sorteggio' ? 'selected' : ''}>Coppie iscritte (o composte dall’organizzatore)</option>
-            <option value="sorteggio" ${c.squadre === 'sorteggio' ? 'selected' : ''}>Sorteggiate a inizio torneo (iscrizione individuale)</option></select></label>
+          <label>Squadre<select name="squadre" ${drawn ? 'disabled' : ''}>${opt(Logic.TEMPO_SQUADRE, c.squadre)}</select></label>
           <div class="row">
             <label>Durata gara (minuti)<input type="number" min="1" max="120" name="minuti" value="${c.minuti}"></label>
-            <label>Partite massime per squadra<input type="number" min="1" max="50" name="maxPartite" value="${c.maxPartite}"></label>
+            <label data-tempo="rotazione">Numero dei turni<input type="number" min="1" max="30" name="tTurni" value="${c.turni}"></label>
+            <label data-tempo="rotazione">Campi disponibili<input type="number" min="1" max="30" name="tCampi" value="${c.campi || 3}"></label>
+            <label data-tempo="iscrizione,sorteggio">Partite massime per squadra<input type="number" min="1" max="50" name="maxPartite" value="${c.maxPartite}"></label>
           </div>
-          <label>Vince chi ha<select name="criterioTempo">${Object.entries(Logic.TEMPO_CRITERI).map(([k, l]) => `<option value="${k}" ${c.criterioTempo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <p class="muted small">Vince la gara chi fa più punti allo scadere del tempo (pareggio possibile). Il calendario evita di ripetere gli avversari.
+          <label data-tempo="iscrizione,sorteggio">Vince chi ha<select name="criterioTempo">${Object.entries(Logic.TEMPO_CRITERI).map(([k, l]) => `<option value="${k}" ${c.criterioTempo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <p class="muted small" data-tempo="rotazione">Iscrizione individuale: l’organizzatore può inserire anche giocatori non registrati (nome, cognome, sesso, livello).
+            A ogni turno ognuno gioca con un compagno diverso (nei tornei misti sempre uomo + donna); le gare sono distribuite sui campi e chi è in più riposa, a rotazione.
+            Il livello serve a bilanciare le gare. Classifica individuale per totale dei punti fatti.</p>
+          <p class="muted small" data-tempo="iscrizione,sorteggio">Vince la gara chi fa più punti allo scadere del tempo (pareggio possibile). Il calendario evita di ripetere gli avversari.
             Il torneo termina quando le squadre hanno giocato le partite previste; l’organizzatore può anche interromperlo prima.
             Con squadre sorteggiate, nei tornei misti si formano quando possibile coppie uomo+donna.</p>
         </fieldset>
@@ -1091,6 +1133,7 @@ const App = (() => {
     f.querySelectorAll('[data-show]').forEach(el => { el.hidden = !el.dataset.show.split(',').includes(fmt); });
     f.querySelectorAll('[data-hide]').forEach(el => { el.hidden = el.dataset.hide.split(',').includes(fmt); });
     f.querySelector('[data-show-sets]').hidden = f.elements.sets.value !== '3';
+    f.querySelectorAll('[data-tempo]').forEach(el => { el.hidden = !el.dataset.tempo.split(',').includes(f.elements.squadre.value); });
     const ind = Logic.isIndividual(fmt) || fmt === 'americana_tempo';
     f.elements.disciplina.disabled = ind;
     if (ind) f.elements.disciplina.value = 'doppio';
@@ -1119,12 +1162,21 @@ const App = (() => {
     const free = u => !inT.has(u.id);
     const doubles = isPairs(t);
     const u = me(), self = !isAdmin();
+    // Giocatori non registrati: solo l'organizzatore, nelle formule a iscrizione individuale.
+    const guests = !self && !doubles, g = entry && entry.guest;
+    const rot = Logic.isRotazione(t);
     openDialog(`
       <form data-form="entry">
         <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="eid" value="${entry ? entry.id : ''}">
         <h2>${self ? 'Iscrizione' : entry ? 'Modifica iscrizione' : 'Aggiungi iscritto'} · ${esc(t.nome)}</h2>
         ${self ? `<p>Giocatore: <strong>${esc(userName(u.id))}</strong></p><input type="hidden" name="p1" value="${u.id}">`
-        : `<label>Giocatore<select name="p1" required><option value="">—</option>${playerOptions(free, entry && entry.p1)}</select></label>`}
+        : `<label>Giocatore<select name="p1" data-change="entry-kind" ${guests ? '' : 'required'}><option value="">—</option>
+            ${guests ? `<option value="__guest" ${g ? 'selected' : ''}>➕ Giocatore non registrato all’app</option>` : ''}${playerOptions(free, entry && entry.p1)}</select></label>
+          ${guests ? `<div class="guest-fields" ${g ? '' : 'hidden'}>
+            <div class="row"><label>Nome<input name="gNome" value="${esc(g ? g.nome : '')}"></label><label>Cognome<input name="gCognome" value="${esc(g ? g.cognome : '')}"></label></div>
+            <label>Sesso<select name="gSesso"><option value="">—</option>${Object.entries(SESSI).map(([k, l]) => `<option value="${k}" ${g && g.sesso === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          </div>` : ''}
+          ${rot ? `<label>Livello<select name="livello">${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === ((entry && entry.livello) || 3) ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select></label>` : ''}`}
         ${doubles ? `<label>Compagno/a<select name="p2"><option value="">Da definire (cerco compagno)</option>${playerOptions(x => free(x) && (!self || x.id !== u.id), entry && entry.p2)}</select></label>
           <p class="muted small">Il compagno deve essere registrato nell’app. Se non lo trovi, lascia “da definire”: l’organizzazione completerà la coppia.</p>` : ''}
         <p class="form-error" hidden></p>
@@ -1624,17 +1676,23 @@ const App = (() => {
       const err = Logic.drawCheck(t, t.entries.length);
       if (err) return toast(err, 'err');
       if (isPairs(t) && t.entries.some(e => !e.p2)) return toast('Ci sono coppie senza compagno: completale o rimuovile.', 'err');
-      if (!confirm('Chiudere le iscrizioni ed eseguire il sorteggio?')) return;
+      const sex = Object.fromEntries(t.entries.map(e => [e.id, entrySex(e)]));
+      const levels = Object.fromEntries(t.entries.map(e => [e.id, e.livello || 3]));
+      if (Logic.isRotazione(t) && t.genere === 'misto') {
+        const nM = t.entries.filter(e => sex[e.id] === 'M').length, nF = t.entries.filter(e => sex[e.id] === 'F').length;
+        if (nM + nF < t.entries.length) return toast('Torneo misto: indica il sesso di tutti i giocatori.', 'err');
+        if (nM < 2 || nF < 2) return toast('Torneo misto: servono almeno 2 uomini e 2 donne.', 'err');
+      }
+      if (!confirm(Logic.isRotazione(t) ? 'Chiudere le iscrizioni e creare il calendario dei turni?' : 'Chiudere le iscrizioni ed eseguire il sorteggio?')) return;
       const rank = Logic.rankMap(S(), t);
       const pts = e => Logic.entryPlayers(e).reduce((s, id) => s + (rank[id] || 0), 0);
       const idx = new Map(t.entries.map((e, i) => [e.id, i]));
       const ids = t.entries.slice().sort((a, b) => pts(b) - pts(a) || idx.get(a.id) - idx.get(b.id)).map(e => e.id);
       t.iscrizioniAperte = false;
-      const sex = Object.fromEntries(t.entries.map(e => { const u = S().users.find(x => x.id === e.p1); return [e.id, u ? u.sesso : '']; }));
-      Logic.startDraw(t, ids, sex);
+      Logic.startDraw(t, ids, sex, levels);
       ui.tab[t.id] = null;
       save();
-      toast('Sorteggio eseguito.', 'ok');
+      toast(Logic.isRotazione(t) ? 'Calendario dei turni creato.' : 'Sorteggio eseguito.', 'ok');
     },
     'tour-undraw': d => {
       if (!confirm('Annullare il sorteggio? Verranno cancellati gironi, tabellone e tutti i risultati.')) return;
@@ -1791,6 +1849,7 @@ const App = (() => {
   };
 
   const changes = {
+    'entry-kind': el => { const g = el.form.querySelector('.guest-fields'); if (g) g.hidden = el.value !== '__guest'; },
     'book-date': el => { if (el.value) { ui.date = el.value; render(); } },
     'date-native': el => { const t = el.closest('.date-field').querySelector('input[data-date]'); if (t && el.value) t.value = itDate(el.value); },
     rank: el => { ui.rank[el.dataset.key] = el.value; render(); },
@@ -1882,9 +1941,10 @@ const App = (() => {
       const config = {
         sets: Number(v.sets), punti: Number(v.punti), puntiDecisivo: Number(v.puntiDecisivo || v.punti),
         poolSize: Number(v.poolSize) || 4, qualify: Number(v.qualify) || 1, poolType: v.poolType,
-        thirdPlace: f.elements.thirdPlace.checked, turni: Number(v.turni) || 1, campi: Number(v.campi) || 0, criterio: v.criterio,
+        thirdPlace: f.elements.thirdPlace.checked, criterio: v.criterio,
+        turni: Number(formato === 'americana_tempo' ? v.tTurni : v.turni) || 1, campi: Number(formato === 'americana_tempo' ? v.tCampi : v.campi) || 0,
         poolPlayers: Number(v.poolPlayers) || 8, poolTurni: Number(v.poolTurni) || 1, finalisti: Number(v.finalisti) || 8,
-        squadre: t && t.seeds ? t.config.squadre : v.squadre, minuti: Number(v.minuti) || 15, maxPartite: Number(v.maxPartite) || 1,
+        squadre: t && t.seeds ? t.config.squadre : f.elements.squadre.value, minuti: Number(v.minuti) || 15, maxPartite: Number(v.maxPartite) || 1,
         criterioTempo: v.criterioTempo
       };
       const puntiRows = parseRows(v.puntiRows || '');
@@ -1909,6 +1969,22 @@ const App = (() => {
     },
     entry: (v, f) => {
       const t = tourById(v.tid);
+      if (v.p1 === '__guest' && isAdmin()) {
+        const guest = { nome: (v.gNome || '').trim(), cognome: (v.gCognome || '').trim(), sesso: v.gSesso || '' };
+        if (!guest.nome || !guest.cognome) return formError(f, 'Scrivi nome e cognome del giocatore.');
+        if (t.genere !== 'open' && !guest.sesso) return formError(f, 'Indica il sesso del giocatore.');
+        if (t.genere === 'M' && guest.sesso !== 'M') return formError(f, 'Torneo maschile: possono iscriversi solo uomini.');
+        if (t.genere === 'F' && guest.sesso !== 'F') return formError(f, 'Torneo femminile: possono iscriversi solo donne.');
+        const same = x => x.guest && x.id !== v.eid && `${x.guest.nome} ${x.guest.cognome}`.toLowerCase() === `${guest.nome} ${guest.cognome}`.toLowerCase();
+        if (t.entries.some(same)) return formError(f, 'Questo giocatore è già iscritto.');
+        if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
+        const data = { p1: null, p2: null, guest, livello: Number(v.livello) || 3 };
+        if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
+        else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
+        closeDialog();
+        save();
+        return toast('Iscrizione salvata.', 'ok');
+      }
       if (!v.p1) return formError(f, 'Scegli il giocatore.');
       if (v.p2 && v.p2 === v.p1) return formError(f, 'Il compagno deve essere un’altra persona.');
       const taken = new Set(t.entries.filter(e => e.id !== v.eid).flatMap(Logic.entryPlayers));
@@ -1916,8 +1992,9 @@ const App = (() => {
       const gErr = genderError(t, [v.p1, v.p2]);
       if (gErr) return formError(f, gErr);
       if (!v.eid && t.maxIscritti && t.entries.length >= t.maxIscritti) return formError(f, 'Numero massimo di iscritti raggiunto.');
-      if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), { p1: v.p1, p2: v.p2 || null });
-      else t.entries.push({ id: Store.uid('e'), p1: v.p1, p2: v.p2 || null });
+      const data = { p1: v.p1, p2: v.p2 || null, guest: null, livello: Number(v.livello) || (v.eid ? t.entries.find(e => e.id === v.eid).livello : null) || null };
+      if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
+      else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
       closeDialog();
       save();
       toast(isAdmin() ? 'Iscrizione salvata.' : 'Iscrizione confermata!', 'ok');

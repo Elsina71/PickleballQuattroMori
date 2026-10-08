@@ -12,14 +12,22 @@ const Logic = (() => {
     eliminazione: 'Eliminazione diretta',
     doppia: 'Doppia eliminazione',
     americana: "All'americana (compagni a rotazione)",
-    americana_tempo: 'Americana a tempo (squadre, gare a tempo)',
+    americana_tempo: 'Americana a tempo (gare a tempo, vince chi fa più punti)',
     fantasma: 'Torneo fantasma (compagno sorteggiato a ogni gara)'
   };
   // Formule a iscrizione individuale, giocate in doppio con compagni che cambiano.
   const INDIVIDUAL = ['americana', 'fantasma'];
   const isIndividual = f => INDIVIDUAL.includes(f);
   // Iscrizione individuale per questo torneo (americana a tempo con squadre sorteggiate compresa).
-  const individualEntry = t => isIndividual(t.formato) || (t.formato === 'americana_tempo' && t.config.squadre === 'sorteggio');
+  const individualEntry = t => isIndividual(t.formato) || (t.formato === 'americana_tempo' && t.config.squadre !== 'iscrizione');
+  // Americana a tempo con compagno diverso a ogni turno (classifica individuale per punti fatti).
+  const isRotazione = t => t.formato === 'americana_tempo' && t.config.squadre === 'rotazione';
+  const TEMPO_SQUADRE = {
+    rotazione: 'Compagno diverso a ogni turno (classifica individuale)',
+    iscrizione: 'Coppie fisse iscritte (o composte dall’organizzatore)',
+    sorteggio: 'Coppie fisse sorteggiate a inizio torneo'
+  };
+  const LIVELLI = { 1: 'Principiante', 2: 'Base', 3: 'Intermedio', 4: 'Avanzato', 5: 'Esperto' };
   const TEMPO_CRITERI = { quoziente: 'Quoziente punti (fatti / subiti)', punti: 'Punti fatti' };
   const FINALISTS = [4, 8, 16, 32];
   const POINTS = [9, 11, 15, 21];
@@ -34,7 +42,7 @@ const Logic = (() => {
       poolSize: 4, qualify: 2, poolType: 'rr', thirdPlace: true,
       turni: 5, campi: 0, criterio: 'punti',
       poolPlayers: 8, poolTurni: 4, finalisti: 8,
-      squadre: 'iscrizione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente'
+      squadre: 'rotazione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente'
     };
   }
 
@@ -42,7 +50,7 @@ const Logic = (() => {
     t.config = Object.assign(defaultConfig(), t.config || {});
     if (!t.results) t.results = {};
     if (!t.entries) t.entries = [];
-    ['seeds', 'pools', 'bracket', 'americana', 'fantasma', 'tempo', 'sex'].forEach(k => { if (t[k] === undefined) t[k] = null; });
+    ['seeds', 'pools', 'bracket', 'americana', 'fantasma', 'tempo', 'sex', 'levels'].forEach(k => { if (t[k] === undefined) t[k] = null; });
     t.closed = !!t.closed;
     if (t.coefficiente == null) t.coefficiente = 1;
     return t;
@@ -201,6 +209,7 @@ const Logic = (() => {
       case 'doppia': return n < 4 ? 'Servono almeno 4 iscritti.' : null;
       case 'americana': return n < 4 ? 'Servono almeno 4 giocatori.' : null;
       case 'americana_tempo': {
+        if (c.squadre === 'rotazione') return rotazioneCheck(t, n);
         const teams = c.squadre === 'sorteggio' ? Math.floor(n / 2) : n;
         if (c.squadre === 'sorteggio' && n % 2) return 'Con le squadre sorteggiate serve un numero pari di iscritti.';
         if (teams < 2) return 'Servono almeno 2 squadre.';
@@ -231,13 +240,15 @@ const Logic = (() => {
 
   const canBeFivb = pool => pool.teamIds.length >= 3 && pool.teamIds.length <= 4;
 
-  // ids = iscritti in ordine di testa di serie; sex = sesso di ogni iscritto (per le coppie miste).
-  function startDraw(t, ids, sex) {
+  // ids = iscritti in ordine di testa di serie; sex = sesso di ogni iscritto (per le coppie miste);
+  // levels = livello di gioco di ogni iscritto (per bilanciare le gare dell'americana a tempo a rotazione).
+  function startDraw(t, ids, sex, levels) {
     const f = t.formato, c = t.config;
     t.seeds = ids.slice();
     t.sex = sex || {};
+    t.levels = levels || {};
     t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.tempo = null; t.results = {}; t.closed = false;
-    if (f === 'americana_tempo') { t.tempo = generateTempo(t, ids); return; }
+    if (f === 'americana_tempo') { t.tempo = c.squadre === 'rotazione' ? generateRotazione(t, ids) : generateTempo(t, ids); return; }
     if (f === 'americana') { t.americana = generateRotation(t, ids, Number(c.turni) || 1, Number(c.campi) || 0, 'A'); return; }
     if (f === 'fantasma') {
       const groups = snake(ids, Math.ceil(ids.length / c.poolPlayers));
@@ -667,6 +678,150 @@ const Logic = (() => {
     return { teams, rounds };
   }
 
+  // ---------- americana a tempo a rotazione ----------
+  // Iscrizione individuale. A ogni turno ognuno gioca con un compagno diverso (nei misti uomo + donna),
+  // le gare sono distribuite sui campi disponibili e chi è in più riposa, a rotazione.
+  // Il livello dei giocatori serve a bilanciare le gare.
+
+  function rotazioneShape(t, n) {
+    const sx = t.sex || {}, mixed = mixedOf(t);
+    const M = mixed ? (t.seeds || []).filter(id => sx[id] === 'M').length : 0;
+    const campi = Number(t.config.campi) || 0;
+    let perRound = mixed ? Math.min(Math.floor(M / 2), Math.floor((n - M) / 2)) : Math.floor(n / 4);
+    if (campi > 0) perRound = Math.min(perRound, campi);
+    return { mixed, M, F: n - M, perRound };
+  }
+
+  function rotazioneCheck(t, n) {
+    const c = t.config;
+    if (!(Number(c.turni) >= 1)) return 'Indica il numero dei turni.';
+    if (!(Number(c.campi) >= 1)) return 'Indica il numero dei campi disponibili.';
+    return n < 4 ? 'Servono almeno 4 giocatori.' : null;
+  }
+
+  // Abbinamento dei compagni del turno senza ripetere chi ha già giocato insieme (se possibile).
+  // left/right: giocatori da accoppiare (nei misti uomini e donne; altrimenti right = null).
+  function partnerRound(left, right, partner, maxRepeat) {
+    const pool = right ? null : left.slice();
+    const out = [], used = new Set();
+    const A = right ? shuffle(left.slice()) : null, B = right ? shuffle(right.slice()) : null;
+    let steps = 0;
+    const ok = (x, y) => (partner[pk(x, y)] || 0) <= maxRepeat;
+    function dfsMixed(i) {
+      if (i === A.length) return true;
+      for (const y of B) {
+        if (used.has(y) || !ok(A[i], y)) continue;
+        if (++steps > 5000) return false;
+        used.add(y); out.push([A[i], y]);
+        if (dfsMixed(i + 1)) return true;
+        used.delete(y); out.pop();
+      }
+      return false;
+    }
+    function dfsSame() {
+      const free = pool.filter(x => !used.has(x));
+      if (!free.length) return true;
+      const x = free[0];
+      for (const y of shuffle(free.slice(1))) {
+        if (!ok(x, y)) continue;
+        if (++steps > 5000) return false;
+        used.add(x); used.add(y); out.push([x, y]);
+        if (dfsSame()) return true;
+        used.delete(x); used.delete(y); out.pop();
+      }
+      return false;
+    }
+    if (!right) shuffle(pool);
+    return (right ? dfsMixed(0) : dfsSame()) ? out : null;
+  }
+
+  // Chi riposa: chi ha riposato meno finora, a sorte tra i pari.
+  function pickRest(ids, k, rested) {
+    return shuffle(ids.slice()).sort((x, y) => rested[x] - rested[y]).slice(0, k);
+  }
+
+  // Abbina le coppie del turno in gare: avversari nuovi e livelli equilibrati.
+  function matchTeams(teams, opp, lv) {
+    const str = team => lv(team[0]) + lv(team[1]);
+    let best = null, bestScore = Infinity;
+    for (let tr = 0; tr < 150 && bestScore > 0; tr++) {
+      const p = shuffle(teams.slice()), ms = [];
+      let s = 0;
+      for (let i = 0; i < p.length; i += 2) {
+        ms.push([p[i], p[i + 1]]);
+        p[i].forEach(x => p[i + 1].forEach(y => { s += 3 * (opp[pk(x, y)] || 0); }));
+        s += 2 * Math.abs(str(p[i]) - str(p[i + 1]));
+      }
+      if (s < bestScore) { bestScore = s; best = ms; }
+    }
+    return { matches: best, score: bestScore };
+  }
+
+  function rotazioneAttempt(t, ids, turni, shape, lv) {
+    const sx = t.sex || {};
+    const partner = {}, opp = {}, rested = Object.fromEntries(ids.map(id => [id, 0]));
+    const men = ids.filter(id => sx[id] === 'M'), women = ids.filter(id => sx[id] !== 'M');
+    const rounds = [];
+    let score = 0;
+    for (let r = 0; r < turni; r++) {
+      let rest, teams = null;
+      for (let tr = 0; tr < 30 && !teams; tr++) {
+        if (shape.mixed) {
+          rest = pickRest(men, men.length - 2 * shape.perRound, rested).concat(pickRest(women, women.length - 2 * shape.perRound, rested));
+        } else {
+          rest = pickRest(ids, ids.length - 4 * shape.perRound, rested);
+        }
+        const act = ids.filter(id => !rest.includes(id));
+        teams = shape.mixed ? partnerRound(act.filter(id => sx[id] === 'M'), act.filter(id => sx[id] !== 'M'), partner, 0)
+          : partnerRound(act, null, partner, 0);
+      }
+      if (!teams) {
+        // Nessun abbinamento con compagni tutti nuovi: si accetta il minimo di ripetizioni.
+        const act = ids.filter(id => !rest.includes(id));
+        for (let rep = 1; !teams; rep++) {
+          teams = shape.mixed ? partnerRound(act.filter(id => sx[id] === 'M'), act.filter(id => sx[id] !== 'M'), partner, rep)
+            : partnerRound(act, null, partner, rep);
+          score += 1000;
+        }
+      }
+      rest.forEach(id => { rested[id]++; });
+      teams.forEach(([x, y]) => { partner[pk(x, y)] = (partner[pk(x, y)] || 0) + 1; });
+      const mt = matchTeams(teams, opp, lv);
+      score += mt.score;
+      mt.matches.forEach(([a, b]) => a.forEach(x => b.forEach(y => { opp[pk(x, y)] = (opp[pk(x, y)] || 0) + 1; })));
+      rounds.push({ matches: mt.matches.map(([a, b], i) => ({ key: `R${r}-${i}`, a, b })), rest });
+    }
+    return { rounds, score };
+  }
+
+  // Calendario completo: si provano molte combinazioni e si tiene la migliore.
+  function generateRotazione(t, ids) {
+    const shape = rotazioneShape(t, ids.length);
+    const turni = Math.max(1, Number(t.config.turni) || 1);
+    const lvMap = t.levels || {};
+    const lv = id => Number(lvMap[id]) || 3;
+    let best = null;
+    const until = Date.now() + 1500;
+    for (let tr = 0; tr < 400 && (!best || best.score > 0) && (tr < 20 || Date.now() < until); tr++) {
+      const a = rotazioneAttempt(t, ids, turni, shape, lv);
+      if (!best || a.score < best.score) best = a;
+    }
+    return { mode: 'rotazione', teams: [], players: ids.slice(), rounds: best.rounds };
+  }
+
+  // Classifica individuale: solo punti fatti. A pari punti stessa posizione.
+  function rotazioneStandings(t) {
+    const rows = (t.tempo.players || []).map(id => ({ id, played: 0, pf: 0 }));
+    const by = Object.fromEntries(rows.map(r => [r.id, r]));
+    tempoMatches(t).forEach(m => {
+      if (!m.stats) return;
+      ['a', 'b'].forEach(side => m[side].forEach(id => { const r = by[id]; if (r) { r.played++; r.pf += m.stats[side].pf; } }));
+    });
+    rows.sort((x, y) => y.pf - x.pf || seedOf(t, x.id) - seedOf(t, y.id));
+    rows.forEach((r, i) => { r.pos = i && rows[i - 1].pf === r.pf ? rows[i - 1].pos : i + 1; });
+    return rows;
+  }
+
   function tempoStats(res) {
     if (!res || !res.closed || res.pa == null || res.pb == null) return null;
     return { winner: res.pa > res.pb ? 'a' : res.pb > res.pa ? 'b' : null, draw: res.pa === res.pb, a: { pf: res.pa, ps: res.pb }, b: { pf: res.pb, ps: res.pa } };
@@ -719,6 +874,7 @@ const Logic = (() => {
     if (t.formato === 'americana_tempo') {
       // Il torneo finisce quando si sono giocate tutte le gare, oppure quando l'organizzatore lo interrompe.
       if (!tempoComplete(t) && !t.closed) return null;
+      if (t.tempo.mode === 'rotazione') { rotazioneStandings(t).forEach(r => { pl[r.id] = r.pos; }); return pl; }
       tempoStandings(t).forEach((r, i) => { pl[r.id] = i + 1; });
       return pl;
     }
@@ -920,7 +1076,7 @@ const Logic = (() => {
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
-    tempoMatches, tempoComplete, tempoStandings,
+    tempoMatches, tempoComplete, tempoStandings, rotazioneStandings, rotazioneShape, isRotazione, TEMPO_SQUADRE, LIVELLI,
     fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
     RANK_CATS, rankCat, playerSummary, medals,
     tablePoints, pointsRows, givesPoints, entryPoints, playerPoints, entryPlayers, ranking, rankMap, playerHistory

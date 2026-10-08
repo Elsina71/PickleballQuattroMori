@@ -78,9 +78,10 @@ function rebuild() {
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
-  const entries = Object.entries(raw.entries).map(([id, e]) => ({ id, tid: e.tid, p1: e.p1, p2: e.p2 || null })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const entries = Object.entries(raw.entries).map(([id, e]) => ({ id, tid: e.tid, p1: e.p1 || null, p2: e.p2 || null, guest: e.guest || null, livello: e.livello || null }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   st.tournaments = Object.entries(raw.tournaments).map(([id, t]) => Logic.normalize(Object.assign(JSON.parse(t.json), {
-    id, entries: entries.filter(e => e.tid === id).map(({ id: eid, p1, p2 }) => ({ id: eid, p1, p2 }))
+    id, entries: entries.filter(e => e.tid === id).map(({ tid, ...e }) => e)
   })));
   last = shapes(st);
 }
@@ -175,7 +176,13 @@ function shapes(st) {
   st.tournaments.forEach(t => {
     const { entries, ...rest } = t;
     d.tournaments[t.id] = { json: JSON.stringify(rest), open: !!t.iscrizioniAperte && !t.seeds };
-    entries.forEach(e => { d.entries[e.id] = { tid: t.id, p1: e.p1, p2: e.p2 || null }; });
+    entries.forEach(e => {
+      const doc = { tid: t.id, p1: e.p1 || null, p2: e.p2 || null };
+      // Giocatore non registrato (inserito dall'organizzatore) e livello di gioco.
+      if (e.guest) doc.guest = { nome: e.guest.nome, cognome: e.guest.cognome, sesso: e.guest.sesso || '' };
+      if (e.livello) doc.livello = Number(e.livello);
+      d.entries[e.id] = doc;
+    });
   });
   return d;
 }
