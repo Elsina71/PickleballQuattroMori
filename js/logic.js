@@ -485,13 +485,24 @@ const Logic = (() => {
     return out;
   }
 
+  // Equilibrio uomini/donne nelle gare (tornei open e misti): mai 2 uomini contro 2 donne;
+  // al massimo 2 uomini contro un uomo e una donna, e quando si può gare alla pari.
+  function sexCost(t, a, b) {
+    if (t.genere === 'M' || t.genere === 'F') return 0;
+    const sx = t.sex || {}, all = a.concat(b);
+    if (all.some(id => sx[id] !== 'M' && sx[id] !== 'F')) return 0;
+    const men = side => side.filter(id => sx[id] === 'M').length;
+    const d = Math.abs(men(a) - men(b));
+    return d >= 2 ? 1000 : d * 2;
+  }
+
   function drawRound(t, active, hist) {
     let best = null, bestScore = Infinity;
     for (let tr = 0; tr < 400 && bestScore > 0; tr++) {
       const ms = candidateRound(t, active);
       let s = 0;
       ms.forEach(([a, b]) => {
-        s += 10 * ((hist.partner[pk(a[0], a[1])] || 0) + (hist.partner[pk(b[0], b[1])] || 0));
+        s += 10 * ((hist.partner[pk(a[0], a[1])] || 0) + (hist.partner[pk(b[0], b[1])] || 0)) + sexCost(t, a, b);
         a.forEach(x => b.forEach(y => { s += hist.opp[pk(x, y)] || 0; }));
       });
       if (s < bestScore) { bestScore = s; best = ms; }
@@ -741,7 +752,7 @@ const Logic = (() => {
   }
 
   // Abbina le coppie del turno in gare: avversari nuovi e livelli equilibrati.
-  function matchTeams(teams, opp, lv) {
+  function matchTeams(t, teams, opp, lv) {
     const str = team => lv(team[0]) + lv(team[1]);
     let best = null, bestScore = Infinity;
     for (let tr = 0; tr < 150 && bestScore > 0; tr++) {
@@ -750,7 +761,7 @@ const Logic = (() => {
       for (let i = 0; i < p.length; i += 2) {
         ms.push([p[i], p[i + 1]]);
         p[i].forEach(x => p[i + 1].forEach(y => { s += 3 * (opp[pk(x, y)] || 0); }));
-        s += 2 * Math.abs(str(p[i]) - str(p[i + 1]));
+        s += 2 * Math.abs(str(p[i]) - str(p[i + 1])) + sexCost(t, p[i], p[i + 1]);
       }
       if (s < bestScore) { bestScore = s; best = ms; }
     }
@@ -786,7 +797,7 @@ const Logic = (() => {
       }
       rest.forEach(id => { rested[id]++; });
       teams.forEach(([x, y]) => { partner[pk(x, y)] = (partner[pk(x, y)] || 0) + 1; });
-      const mt = matchTeams(teams, opp, lv);
+      const mt = matchTeams(t, teams, opp, lv);
       score += mt.score;
       mt.matches.forEach(([a, b]) => a.forEach(x => b.forEach(y => { opp[pk(x, y)] = (opp[pk(x, y)] || 0) + 1; })));
       rounds.push({ matches: mt.matches.map(([a, b], i) => ({ key: `R${r}-${i}`, a, b })), rest });
