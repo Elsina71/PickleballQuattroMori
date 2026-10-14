@@ -5,6 +5,8 @@ const App = (() => {
   const S = () => Store.state;
   const me = () => Store.current();
   const isAdmin = () => { const u = me(); return !!u && u.role === 'admin'; };
+  // Gestore tornei: gestisce i tornei (anche l'admin lo è), senza accesso al resto dell'amministrazione.
+  const canTours = () => isAdmin() || (!!me() && me().role === 'tornei');
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const todayKey = () => new Date().toLocaleDateString('sv');
@@ -634,7 +636,7 @@ const App = (() => {
     const list = S().tournaments.slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
     const open = list.filter(t => !t.closed), done = list.filter(t => t.closed).reverse();
     return `
-      ${sectionHead('<span class="h1">Tornei</span>', isAdmin() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : '')}
+      ${sectionHead('<span class="h1">Tornei</span>', canTours() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : '')}
       <section>${sectionHead('In corso e in programma')}
         ${open.length ? `<div class="grid">${open.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
       <section>${sectionHead('Conclusi')}
@@ -651,7 +653,7 @@ const App = (() => {
   // Riga partita. names: [htmlA, htmlB]
   function matchRow(t, m, names, label) {
     const w = m.stats ? m.stats.winner : null;
-    const canEdit = isAdmin() && !t.closed && names.ok;
+    const canEdit = canTours() && !t.closed && names.ok;
     const tag = canEdit ? 'button' : 'div';
     return `<${tag} class="match ${m.stats ? 'played' : ''} ${canEdit ? 'editable' : ''}" ${canEdit ? `data-action="result" data-key="${m.key}"` : ''}>
       ${label ? `<span class="match-label">${label}</span>` : ''}
@@ -745,7 +747,7 @@ const App = (() => {
         ${myEntry ? `<strong>Sei iscritto.</strong> <button class="btn small" data-action="tour-leave" data-id="${t.id}">Ritira iscrizione</button>`
         : u ? `<button class="btn primary small" data-action="tour-join" data-id="${t.id}" ${full ? 'disabled' : ''}>${full ? 'Completo' : 'Iscriviti'}</button>`
         : '<a class="btn small" href="#/profilo">Accedi per iscriverti</a>'}</div>` : ''}
-      ${isAdmin() ? adminTourBar(t) : ''}
+      ${canTours() ? adminTourBar(t) : ''}
       ${pdfSections(t).length ? `<p class="pdf-row"><button type="button" class="btn small" data-action="tour-pdf" data-id="${t.id}">${icon('file-download')} Scarica calendario (PDF)</button></p>` : ''}
       ${timerBlock(t)}
       <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${l}</button>`).join('')}</nav>
@@ -871,7 +873,7 @@ const App = (() => {
     if (!t.tempo || !t.seeds || t.closed) return '';
     const tm = t.timer || {}, min = tm.min || t.config.minuti;
     const running = !!tm.end, paused = tm.left != null;
-    if (!isAdmin() && !running && !paused) return '';
+    if (!canTours() && !running && !paused) return '';
     const left = running ? tm.end - Date.now() : paused ? tm.left : min * 60000;
     const b = (action, label, ic, cls) => `<button type="button" class="btn ${cls || ''}" data-action="${action}" data-id="${t.id}">${icon(ic)} ${label}</button>`;
     return `<section class="card timer ${running && left <= 0 ? 'over' : ''}" data-timer data-end="${running ? tm.end : ''}">
@@ -879,7 +881,7 @@ const App = (() => {
         <button type="button" class="btn icon small" data-action="timer-full" aria-label="Schermo intero">${icon('maximize')}</button></div>
       <div class="timer-clock" data-clock aria-live="polite">${running && left <= 0 ? 'Tempo scaduto!' : mmss(left)}</div>
       <p class="timer-state muted small" data-state>${running ? (left > 0 ? 'In corso: allo scadere terminano le partite.' : 'Fine delle partite: segnate i punti.') : paused ? 'In pausa' : 'Pronto'}</p>
-      ${isAdmin() ? `<div class="timer-ctl">
+      ${canTours() ? `<div class="timer-ctl">
         ${!running && !paused ? `<label class="timer-min">Minuti<input type="number" min="1" max="120" name="timerMin" value="${min}"></label>${b('timer-start', 'Avvia', 'player-play', 'primary')}` : ''}
         ${running && left > 0 ? b('timer-pause', 'Pausa', 'player-pause') : ''}
         ${paused ? b('timer-resume', 'Riprendi', 'player-play', 'primary') : ''}
@@ -978,10 +980,10 @@ const App = (() => {
     const rot = Logic.isRotazione(t), ind = !isPairs(t);
     const counts = rot ? `<p class="muted small">${['M', 'F'].map(k => `${SESSI[k] === 'Uomo' ? 'Uomini' : 'Donne'}: <strong>${list.filter(e => entrySex(e) === k).length}</strong>`).join(' · ')}</p>` : '';
     return `${counts}<div class="table-wrap"><table class="standings">
-      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot && isAdmin() ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${isAdmin() && !t.seeds ? '<th></th>' : ''}</tr></thead>
-      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${isAdmin() && !isPairs(t) && (e.guest || !(S().users.find(u => u.id === e.p1) || {}).email) ? ' <span class="chip">senza account</span>' : ''}</td>
-        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && isAdmin() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${pts(e)}</td>
-        ${isAdmin() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
+      <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot && canTours() ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${canTours() && !t.seeds ? '<th></th>' : ''}</tr></thead>
+      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${canTours() && !isPairs(t) && (e.guest || !(S().users.find(u => u.id === e.p1) || {}).email) ? ' <span class="chip">senza account</span>' : ''}</td>
+        ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && canTours() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${pts(e)}</td>
+        ${canTours() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
     </table></div>
     <p class="muted small">${t.seeds ? 'Ordine delle teste di serie usato nel sorteggio.' : 'Al sorteggio le teste di serie seguono i punti del ranking (tipologia e disciplina del torneo).'}</p>`;
   }
@@ -992,7 +994,7 @@ const App = (() => {
       const st = Logic.poolStandings(t, pi);
       const ms = Logic.poolMatches(t, pi);
       const rounds = [...new Set(ms.map(m => m.round))];
-      const typeCtl = isAdmin() && !t.closed && !single && Logic.canBeFivb(p)
+      const typeCtl = canTours() && !t.closed && !single && Logic.canBeFivb(p)
         ? `<select data-change="pool-type" data-id="${t.id}" data-pool="${pi}" aria-label="Formula del girone">${Object.entries(Logic.POOL_TYPES).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v}</option>`).join('')}</select>`
         : `<span class="chip">${Logic.POOL_TYPES[p.type]}</span>`;
       const rest = r => (p.type === 'rr' && p.teamIds.length % 2
@@ -1188,7 +1190,7 @@ const App = (() => {
 
   function playersEditor(t, key) {
     const x = roundOf(t, key);
-    if (!x || !isAdmin()) return '';
+    if (!x || !canTours()) return '';
     const all = roundPlayers(t).slice().sort((a, b) => plain(pname(t, a)).localeCompare(plain(pname(t, b))));
     const sel = (name, cur) => `<select name="${name}">${all.map(id => `<option value="${id}" ${id === cur ? 'selected' : ''}>${pname(t, id)}</option>`).join('')}</select>`;
     return `<details class="players-edit"><summary>${icon('users')} Hanno giocato altri giocatori? Correggi la gara</summary>
@@ -1469,7 +1471,7 @@ const App = (() => {
     const inT = new Set(t.entries.filter(e => e !== entry).flatMap(Logic.entryPlayers));
     const free = u => !inT.has(u.id);
     const doubles = isPairs(t);
-    const u = me(), self = !isAdmin();
+    const u = me(), self = !canTours();
     // Giocatori non registrati: solo l'organizzatore, nelle formule a iscrizione individuale.
     const guests = !self && !doubles, g = entry && entry.guest;
     const rot = Logic.isRotazione(t);
@@ -1824,14 +1826,15 @@ const App = (() => {
           <div class="table-wrap"><table class="standings"><thead><tr><th>Nome</th><th>Account</th><th>Ruolo</th><th></th></tr></thead>
             <tbody>${users.map(u => `<tr><td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}${u.tel ? `<br><span class="muted small">${esc(u.tel)}</span>` : ''}</td>
               <td class="small">${u.email ? esc(u.email) : '<span class="muted">senza account</span>'}</td>
-              <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">Utente</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
+              <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">Utente</option><option value="tornei" ${u.role === 'tornei' ? 'selected' : ''}>Gestore tornei</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select>` : '—'}</td>
               <td class="right"><button class="link" data-action="player-edit" data-id="${u.id}">modifica</button>${u.id !== me().id ? ` <button class="link danger" data-action="user-delete" data-id="${u.id}">elimina</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
           <form data-form="player-add" class="inline-form">
             <input name="nome" placeholder="Nome" required><input name="cognome" placeholder="Cognome" required>
             <select name="sesso" required><option value="">Sesso</option><option value="M">Uomo</option><option value="F">Donna</option></select>
             <button class="btn">${icon('user-plus')} Aggiungi giocatore</button>
           </form>
-          <p class="muted small">I giocatori senza account possono essere inseriti nei tornei dall’organizzazione.</p>
+          <p class="muted small">I giocatori senza account possono essere inseriti nei tornei dall’organizzazione.
+            Ruoli: <strong>Admin</strong> gestisce tutto; <strong>Gestore tornei</strong> crea e gestisce solo i tornei (iscritti, calendario, risultati, tempo di gara) e non vede l’amministrazione.</p>
         </section>
         <section class="card">
           <h2>${icon('database')} Dati</h2>
@@ -2398,7 +2401,7 @@ const App = (() => {
     },
     entry: (v, f) => {
       const t = tourById(v.tid);
-      if (v.p1 === '__guest' && isAdmin()) {
+      if (v.p1 === '__guest' && canTours()) {
         const guest = { nome: (v.gNome || '').trim(), cognome: (v.gCognome || '').trim(), sesso: v.gSesso || '' };
         if (!guest.nome || !guest.cognome) return formError(f, 'Scrivi nome e cognome del giocatore.');
         if (t.genere !== 'open' && !guest.sesso) return formError(f, 'Indica il sesso del giocatore.');
@@ -2426,7 +2429,7 @@ const App = (() => {
       else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
       closeDialog();
       save();
-      toast(isAdmin() ? 'Iscrizione salvata.' : 'Iscrizione confermata!', 'ok');
+      toast(canTours() ? 'Iscrizione salvata.' : 'Iscrizione confermata!', 'ok');
     },
     result: (v, f) => {
       const t = tourById(v.tid), m = findMatch(t, v.key);
@@ -2521,6 +2524,11 @@ const App = (() => {
   // Azioni consentite senza essere amministratori.
   const PUBLIC = new Set(['tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
+  // Azioni e moduli del gestore tornei.
+  const TOUR = new Set(['tour-new', 'tour-edit', 'tour-toggle-reg', 'entry-add', 'entry-edit', 'entry-remove', 'entry-bulk', 'tour-draw', 'tour-undraw',
+    'tour-redraw', 'tour-bracket', 'tour-close', 'tour-reopen', 'tour-delete', 'fantasma-next', 'fantasma-undo', 'final-pairs', 'result', 'result-clear',
+    'timer-start', 'timer-pause', 'timer-resume', 'timer-reset']);
+  const TOUR_FORMS = new Set(['tour', 'entry-bulk', 'result', 'final-pairs']);
 
   document.addEventListener('click', e => {
     if (e.target.classList && e.target.classList.contains('date-native')) { try { e.target.showPicker(); } catch (err) {} return; }
@@ -2528,7 +2536,7 @@ const App = (() => {
     if (!el) return;
     const a = el.dataset.action;
     if (!actions[a]) return;
-    if (!PUBLIC.has(a) && !isAdmin()) return;
+    if (!PUBLIC.has(a) && !isAdmin() && !(TOUR.has(a) && canTours())) return;
     if (el.tagName !== 'A') e.preventDefault();
     if (a === 'close-dialog' && el.tagName === 'A') closeDialog();
     else actions[a](el.dataset, el, e);
@@ -2544,7 +2552,7 @@ const App = (() => {
     const f = e.target, name = f.dataset.form;
     if (!forms[name]) return;
     e.preventDefault();
-    if (!PUBLIC_FORMS.has(name) && !isAdmin()) return;
+    if (!PUBLIC_FORMS.has(name) && !isAdmin() && !(TOUR_FORMS.has(name) && canTours())) return;
     const v = Object.fromEntries(new FormData(f));
     // Date scritte gg/mm/aaaa -> AAAA-MM-GG.
     for (const el of f.querySelectorAll('input[data-date]')) {

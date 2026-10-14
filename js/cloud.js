@@ -44,7 +44,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { articoli: null, settings: null, players: {}, users: {}, admins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
+const raw = { articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
 
@@ -71,7 +71,8 @@ function rebuild() {
     return {
       id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '',
       email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '',
-      role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin' : 'user'
+      role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin'
+        : raw.tourAdmins.has(id) || (user && id === user.uid && isTourAdmin) ? 'tornei' : 'user'
     };
   });
   st.bookings = groupBookings(raw.bookings);
@@ -130,8 +131,10 @@ onAuthStateChanged(auth, async u => {
   isAdmin = false;
   raw.users = {};
   raw.admins = new Set();
+  raw.tourAdmins = new Set();
   raw.notifiche = {};
   allUsers = false;
+  isTourAdmin = false;
   if (u) {
     isAdmin = isMain(u.uid);
     if (!isAdmin) {
@@ -140,8 +143,10 @@ onAuthStateChanged(auth, async u => {
     if (isAdmin) {
       privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); allUsers = true; }));
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
+      privUnsubs.push(listen('tourAdmins', collection(db, 'tourAdmins'), s => { raw.tourAdmins = new Set(s.docs.map(d => d.id)); }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
     } else {
+      try { isTourAdmin = (await getDoc(doc(db, 'tourAdmins', u.uid))).exists(); } catch (e) { isTourAdmin = false; }
       privUnsubs.push(listen('users', doc(db, 'users', u.uid), s => { raw.users = s.exists() ? { [u.uid]: s.data() } : {}; }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', '==', u.uid)), s => { raw.notifiche = byId(s); }));
     }
@@ -156,15 +161,18 @@ onAuthStateChanged(auth, async u => {
 let last = null;
 // L'admin ha ricevuto i dati privati (email) di tutti gli utenti: si può distinguere chi ha un account.
 let allUsers = false;
+// Gestore tornei (ruolo limitato ai tornei).
+let isTourAdmin = false;
 
 function shapes(st) {
-  const d = { data: {}, players: {}, users: {}, admins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
+  const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
   d.data.settings = { json: JSON.stringify({ settings: st.settings, courts: st.courts, categories: st.categories }) };
   d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
     d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
     if (u.email || u.tel || u.tema) d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };
     if (u.role === 'admin' && !isMain(u.id)) d.admins[u.id] = { nome: `${u.nome} ${u.cognome}` };
+    if (u.role === 'tornei') d.tourAdmins[u.id] = { nome: `${u.nome} ${u.cognome}` };
   });
   st.bookings.forEach(b => {
     for (let t = b.from; t < b.to; t = addMin(t, 30)) {
@@ -280,6 +288,7 @@ async function resetPassword(email) {
 window.Cloud = {
   get user() { return user; },
   get isAdmin() { return isAdmin; },
+  get isTourAdmin() { return isTourAdmin; },
   get allUsers() { return allUsers; },
   get lastError() { return lastError; },
   get verified() { return !!user && user.emailVerified; },

@@ -57,9 +57,10 @@ const Store = (() => {
     const c = window.Cloud;
     if (!c || !c.user) return null;
     const u = state.users.find(x => x.id === c.user.uid);
-    if (u) { u.role = c.isAdmin ? 'admin' : 'user'; return u; }
+    const role = c.isAdmin ? 'admin' : c.isTourAdmin ? 'tornei' : 'user';
+    if (u) { u.role = role; return u; }
     // Profilo non ancora arrivato dal database.
-    return { id: c.user.uid, nome: '', cognome: '', sesso: '', email: c.user.email, tel: '', tema: '', role: c.isAdmin ? 'admin' : 'user', pending: true };
+    return { id: c.user.uid, nome: '', cognome: '', sesso: '', email: c.user.email, tel: '', tema: '', role, pending: true };
   }
 
   const cloud = () => {
