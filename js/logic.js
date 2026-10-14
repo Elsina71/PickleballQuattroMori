@@ -249,7 +249,7 @@ const Logic = (() => {
     t.levels = levels || {};
     t.pools = null; t.bracket = null; t.americana = null; t.fantasma = null; t.tempo = null; t.results = {}; t.closed = false;
     if (f === 'americana_tempo') { t.tempo = c.squadre === 'rotazione' ? generateRotazione(t, ids) : generateTempo(t, ids); return; }
-    if (f === 'americana') { t.americana = generateRotation(t, ids, Number(c.turni) || 1, Number(c.campi) || 0, 'A'); return; }
+    if (f === 'americana') { t.americana = { rounds: balanceCourts(generateRotation(t, ids, Number(c.turni) || 1, Number(c.campi) || 0, 'A').rounds, 'A') }; return; }
     if (f === 'fantasma') {
       const groups = snake(ids, Math.ceil(ids.length / c.poolPlayers));
       t.fantasma = {
@@ -806,6 +806,61 @@ const Logic = (() => {
   }
 
   // Calendario completo: si provano molte combinazioni e si tiene la migliore.
+  // Campi a rotazione: l'ordine delle gare di ogni turno (Campo 1, 2, 3...) si sceglie in modo che ognuno
+  // giochi su tutti i campi, ognuno almeno una volta quando le partite lo permettono. Coppie e avversari non cambiano.
+  function permutations(n) {
+    if (n <= 1) return [[0]];
+    const out = [];
+    permutations(n - 1).forEach(p => { for (let i = 0; i <= p.length; i++) out.push(p.slice(0, i).concat([n - 1], p.slice(i))); });
+    return out;
+  }
+  function balanceCourts(rounds, prefix) {
+    const k = Math.max(0, ...rounds.map(rd => rd.matches.length));
+    if (k < 2) return rounds;
+    const perms = k <= 5 ? permutations(k) : null;
+    let best = null, bestMiss = Infinity, bestSpread = Infinity;
+    for (let tr = 0; tr < 300 && bestMiss > 0; tr++) {
+      const cnt = {};
+      const c = (id, i) => ((cnt[id] || (cnt[id] = Array(k).fill(0)))[i]);
+      const orders = rounds.map(rd => {
+        const n = rd.matches.length;
+        const cand = n === k && perms ? perms : Array.from({ length: 60 }, () => shuffle([...Array(n).keys()]));
+        let pick = null, ps = Infinity;
+        shuffle(cand.slice()).forEach(order => {
+          // costo: chi è già stato su quel campo (al quadrato, per distribuire) + un po' di caso tra i pari
+          let sc = 0;
+          order.forEach((mi, court) => { const m = rd.matches[mi]; m.a.concat(m.b).forEach(id => { const v = c(id, court); sc += v * v; }); });
+          if (sc < ps) { ps = sc; pick = order; }
+        });
+        pick.forEach((mi, court) => { const m = rd.matches[mi]; m.a.concat(m.b).forEach(id => { c(id, court); cnt[id][court]++; }); });
+        return pick;
+      });
+      // chi gioca almeno k partite deve essere passato da tutti i campi
+      let miss = 0, spread = 0;
+      Object.values(cnt).forEach(a => { const g = a.reduce((x, y) => x + y, 0); if (g >= k) miss += a.filter(v => !v).length; spread += Math.max(...a) - Math.min(...a); });
+      if (miss < bestMiss || (miss === bestMiss && spread < bestSpread)) { bestMiss = miss; bestSpread = spread; best = orders; }
+    }
+    // Ritocco finale: si provano altri ordini turno per turno e si tiene quello che lascia meno campi mancanti.
+    const evalOrders = orders => {
+      const cnt = {};
+      rounds.forEach((rd, r) => orders[r].forEach((mi, court) => { const m = rd.matches[mi]; m.a.concat(m.b).forEach(id => { (cnt[id] || (cnt[id] = Array(k).fill(0)))[court]++; }); }));
+      let miss = 0, spread = 0;
+      Object.values(cnt).forEach(x => { const g = x.reduce((u, v) => u + v, 0); if (g >= k) miss += x.filter(v => !v).length; spread += Math.max(...x) - Math.min(...x); });
+      return miss * 1000 + spread;
+    };
+    let cur = evalOrders(best);
+    for (let it = 0; it < 4000 && cur >= 1000; it++) {
+      const r = Math.floor(Math.random() * rounds.length), n = rounds[r].matches.length;
+      if (n < 2) continue;
+      const i = Math.floor(Math.random() * n), j = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+      const o = best[r].slice(); [o[i], o[j]] = [o[j], o[i]];
+      const next = best.slice(); next[r] = o;
+      const v = evalOrders(next);
+      if (v <= cur) { cur = v; best = next; }
+    }
+    return rounds.map((rd, r) => Object.assign({}, rd, { matches: best[r].map((mi, i) => Object.assign({}, rd.matches[mi], { key: `${prefix}${r}-${i}` })) }));
+  }
+
   function generateRotazione(t, ids) {
     const shape = rotazioneShape(t, ids.length);
     const turni = Math.max(1, Number(t.config.turni) || 1);
@@ -817,7 +872,7 @@ const Logic = (() => {
       const a = rotazioneAttempt(t, ids, turni, shape, lv);
       if (!best || a.score < best.score) best = a;
     }
-    return { mode: 'rotazione', teams: [], players: ids.slice(), rounds: best.rounds };
+    return { mode: 'rotazione', teams: [], players: ids.slice(), rounds: balanceCourts(best.rounds, 'R') };
   }
 
   // Classifica individuale: solo punti fatti. A pari punti stessa posizione.
