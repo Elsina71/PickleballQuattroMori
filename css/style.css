@@ -639,3 +639,11 @@ img.logo { width: 50px; height: 50px; border-radius: 50%; background: none; obje
 .players-edit { margin: 10px 0; border: 1px dashed var(--border); border-radius: var(--radius-btn); padding: 8px 10px; }
 .players-edit summary { cursor: pointer; font-weight: 600; }
 .players-edit label select { margin-top: 6px; }
+
+/* tab Scheda del torneo */
+.tabs button.tab-admin { color: var(--primary); font-weight: 700; }
+.tour-form .form-sec { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 1rem; }
+.tour-form .form-sec:first-of-type { margin-top: 8px; }
+form.scheda { max-width: 820px; }
+form.scheda .actions { position: sticky; bottom: 0; background: var(--surface); padding: 10px 0 4px; }
+form.scheda .actions { border-top: 1px solid var(--border); box-shadow: 0 -6px 12px -10px rgba(0, 0, 0, .25); }

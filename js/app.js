@@ -75,7 +75,7 @@ const App = (() => {
   let pendingRender = false;
   function busy() {
     const a = document.activeElement;
-    return $dialog.open || (a && a !== document.body && a.matches('input, select, textarea') && $app.contains(a));
+    return $dialog.open || !!$app.querySelector('form[data-dirty]') || (a && a !== document.body && a.matches('input, select, textarea') && $app.contains(a));
   }
   function refresh() {
     if (busy()) { pendingRender = true; return; }
@@ -703,6 +703,7 @@ const App = (() => {
     if (t.fantasma) tabs.push(['fgironi', 'Gironi'], ['fko', 'Fase finale']);
     if (t.tempo) tabs.push(['tgare', t.tempo.mode === 'rotazione' ? 'Turni' : 'Gare'], ['tclass', 'Classifica']);
     if (t.seeds) tabs.push(['finale', 'Classifica finale']);
+    if (canTours()) tabs.push(['scheda', 'Scheda']);
     return tabs;
   }
 
@@ -731,6 +732,7 @@ const App = (() => {
     else if (tab === 'fko') body = tabFantasmaKo(t);
     else if (tab === 'tgare') body = tabTempoRounds(t);
     else if (tab === 'tclass') body = tabTempoStandings(t);
+    else if (tab === 'scheda') body = tabScheda(t);
 
     return `
       <p><a href="#/tornei">${icon('arrow-left')} Tornei</a></p>
@@ -750,7 +752,7 @@ const App = (() => {
       ${canTours() ? adminTourBar(t) : ''}
       ${pdfSections(t).length ? `<p class="pdf-row"><button type="button" class="btn small" data-action="tour-pdf" data-id="${t.id}">${icon('file-download')} Scarica calendario (PDF)</button></p>` : ''}
       ${timerBlock(t)}
-      <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${l}</button>`).join('')}</nav>
+      <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''} ${k === 'scheda' ? 'tab-admin' : ''}" data-action="tour-tab" data-id="${t.id}" data-tab="${k}">${k === 'scheda' ? icon('adjustments') + ' ' : ''}${l}</button>`).join('')}</nav>
       <div class="tab-body">${body}</div>`;
   }
 
@@ -943,7 +945,7 @@ const App = (() => {
 
   function adminTourBar(t) {
     const b = (action, label, ic, cls, extra) => `<button class="btn small ${cls || ''}" data-action="${action}" data-id="${t.id}" ${extra || ''}>${icon(ic)} ${label}</button>`;
-    const out = [b('tour-edit', 'Modifica', 'pencil')];
+    const out = [b('tour-edit', 'Scheda', 'adjustments')];
     if (!t.seeds) {
       out.push(b('tour-toggle-reg', t.iscrizioniAperte ? 'Chiudi iscrizioni' : 'Apri iscrizioni', t.iscrizioniAperte ? 'lock' : 'lock-open'));
       out.push(b('entry-add', 'Aggiungi iscritto', 'user-plus'));
@@ -1288,20 +1290,36 @@ const App = (() => {
       </form>`);
   }
 
+  // Nuovo torneo: la scheda in un dialogo. I tornei esistenti si modificano dal tab "Scheda".
   function tourForm(t) {
+    if (t) { ui.tab[t.id] = 'scheda'; location.hash = '#/tornei/' + t.id; render(); return; }
+    openDialog(tourFormHtml(null, false));
+    syncTourForm();
+  }
+
+  // Tab "Scheda": tutti i parametri del torneo, modificabili (quelli bloccati dopo il sorteggio sono indicati).
+  function tabScheda(t) {
+    return tourFormHtml(t, true);
+  }
+
+  function tourFormHtml(t, inline) {
     const s = S(), c = t ? t.config : Logic.defaultConfig(), drawn = t && t.seeds;
     const opt = (obj, val) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${v}</option>`).join('');
     const pts = val => Logic.POINTS.map(p => `<option ${p == val ? 'selected' : ''}>${p}</option>`).join('');
     const fmt = t ? t.formato : 'gironi_ko';
-    openDialog(`
-      <form data-form="tour" class="tour-form" data-formato="${fmt}">
+    const sec = title => `<h3 class="form-sec">${title}</h3>`;
+    return `
+      <form data-form="tour" class="tour-form ${inline ? 'card scheda' : ''}" data-formato="${fmt}">
         <input type="hidden" name="id" value="${t ? t.id : ''}">
-        <h2>${t ? 'Modifica torneo' : 'Nuovo torneo'}</h2>
+        ${inline ? `<p class="muted small">${icon('info-circle')} Qui trovi tutti i parametri del torneo. Modifica quello che serve e premi <strong>Salva modifiche</strong>.
+          ${drawn ? 'Dopo il sorteggio formula, categoria e tipo di squadre restano bloccati; per cambiarli annulla il sorteggio.' : ''}</p>` : `<h2>Nuovo torneo</h2>`}
+        ${sec(`${icon('id')} Dettagli`)}
         <label>Nome<input name="nome" required value="${esc(t ? t.nome : '')}"></label>
         <div class="row">
           <label>Data${dateField('data', t ? t.data : '', { required: true })}</label>
           <label>Luogo<input name="luogo" value="${esc(t ? t.luogo : s.settings.nome)}"></label>
         </div>
+        ${sec(`${icon('list-numbers')} Punti per la classifica`)}
         <div class="row">
           <label>Punti per la classifica sociale<select name="categoriaId">
             <option value="">Nessun punto (non vale per la classifica)</option>
@@ -1311,12 +1329,13 @@ const App = (() => {
         </div>
         <label data-show-custom>Tabella punti del torneo (una riga per posizione: <code>posizione=punti</code>, punti di coppia)
           <textarea name="puntiRows" rows="4" placeholder="1=100&#10;2=80&#10;3=60&#10;5=40&#10;9=20">${t && t.puntiRows ? t.puntiRows.map(([p, v]) => `${p}=${v}`).join('\n') : ''}</textarea></label>
+        ${sec(`${icon('tournament')} Formula`)}
         <div class="row">
-          <label>Disciplina<select name="disciplina">${opt(DISCIPLINE, t ? t.disciplina : 'doppio')}</select></label>
-          <label>Categoria<select name="genere">${opt(GENERI, t ? t.genere : 'open')}</select></label>
+          <label>Disciplina<select name="disciplina" ${drawn ? 'disabled' : ''}>${opt(DISCIPLINE, t ? t.disciplina : 'doppio')}</select></label>
+          <label>Categoria<select name="genere" ${drawn ? 'disabled' : ''}>${opt(GENERI, t ? t.genere : 'open')}</select></label>
         </div>
         <label>Formula<select name="formato" ${drawn ? 'disabled' : ''}>${Object.entries(Logic.FORMATS).map(([k, v]) => `<option value="${k}" ${k === fmt ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-        ${drawn ? '<p class="muted small">La formula non si può cambiare dopo il sorteggio.</p>' : ''}
+        ${drawn ? '<p class="muted small">Formula e categoria non si possono cambiare dopo il sorteggio.</p>' : ''}
         <fieldset data-hide="americana_tempo"><legend>Punteggio</legend>
           <div class="row">
             <label>Set<select name="sets"><option value="1" ${c.sets != 3 ? 'selected' : ''}>1 set</option><option value="3" ${c.sets == 3 ? 'selected' : ''}>2 set su 3</option></select></label>
@@ -1341,6 +1360,7 @@ const App = (() => {
             <label data-tempo="rotazione">Campi disponibili<input type="number" min="1" max="30" name="tCampi" value="${c.campi || 3}"></label>
             <label data-tempo="iscrizione,sorteggio">Partite massime per squadra<input type="number" min="1" max="50" name="maxPartite" value="${c.maxPartite}"></label>
           </div>
+          ${drawn ? '<p class="notice small" data-tempo="rotazione">Se cambi turni o campi, salva e poi premi <strong>Rigenera il tabellone e le gare</strong> per rifare il calendario.</p>' : ''}
           <label data-tempo="iscrizione,sorteggio">Vince chi ha<select name="criterioTempo">${Object.entries(Logic.TEMPO_CRITERI).map(([k, l]) => `<option value="${k}" ${c.criterioTempo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <p class="muted small" data-tempo="rotazione">Iscrizione individuale: l’organizzatore può inserire anche giocatori non registrati (nome, cognome, sesso, livello).
             A ogni turno ognuno gioca con un compagno diverso (nei tornei misti sempre uomo + donna); le gare sono distribuite sui campi e chi è in più riposa, a rotazione.
@@ -1367,20 +1387,23 @@ const App = (() => {
           <label>Classifica per<select name="criterio"><option value="punti" ${c.criterio !== 'vittorie' ? 'selected' : ''}>Punti fatti</option><option value="vittorie" ${c.criterio === 'vittorie' ? 'selected' : ''}>Vittorie</option></select></label>
           <p class="muted small">Iscrizione individuale: a ogni turno le coppie cambiano, evitando di ripetere compagni e avversari. Chi è in più riposa, a rotazione.</p>
         </fieldset>
+        ${sec(`${icon('users')} Iscrizioni`)}
         <div class="row">
           <label>Numero massimo iscritti (0 = nessun limite)<input type="number" min="0" name="maxIscritti" value="${t ? t.maxIscritti || 0 : 0}"></label>
           <label class="check"><input type="checkbox" name="iscrizioniAperte" ${!t || t.iscrizioniAperte ? 'checked' : ''}> Iscrizioni online aperte</label>
         </div>
-        <label>Descrizione / regolamento<textarea name="descrizione" rows="3">${esc(t ? t.descrizione : '')}</textarea></label>
+        ${sec(`${icon('file-text')} Regolamento`)}
+        <label>Descrizione / regolamento<textarea name="descrizione" rows="${inline ? 5 : 3}">${esc(t ? t.descrizione : '')}</textarea></label>
         <p class="form-error" hidden></p>
-        <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button></div>
-      </form>`);
-    syncTourForm();
+        <div class="actions">${inline ? `<button type="button" class="btn" data-action="scheda-reset" data-id="${t.id}">${icon('arrow-back-up')} Annulla modifiche</button>`
+          : '<button type="button" class="btn" data-action="close-dialog">Annulla</button>'}<button class="btn primary">${icon('device-floppy')} ${inline ? 'Salva modifiche' : 'Salva'}</button></div>
+      </form>`;
   }
 
   function syncTourForm() {
-    const f = $dialog.querySelector('form.tour-form');
-    if (!f) return;
+    document.querySelectorAll('form.tour-form').forEach(syncOneTourForm);
+  }
+  function syncOneTourForm(f) {
     const fmt = f.elements.formato.value;
     f.querySelectorAll('[data-show]').forEach(el => { el.hidden = !el.dataset.show.split(',').includes(fmt); });
     f.querySelectorAll('[data-hide]').forEach(el => { el.hidden = el.dataset.hide.split(',').includes(fmt); });
@@ -1895,6 +1918,7 @@ const App = (() => {
     }
     const who = document.getElementById('who');
     who.innerHTML = u ? `<span class="avatar">${esc((u.nome[0] || '') + (u.cognome[0] || ''))}</span><span class="lbl">${esc(u.nome)}</span>` : `${icon('login-2')}<span class="lbl">Accedi</span>`;
+    if ($app.querySelector('form.tour-form')) syncTourForm();
     document.getElementById('clubName').textContent = S().settings.nome;
     document.title = S().settings.nome;
   }
@@ -2023,6 +2047,7 @@ const App = (() => {
     'tour-tab': d => { ui.tab[d.id] = d.tab; render(); },
     'tour-new': () => tourForm(null),
     'tour-edit': d => tourForm(tourById(d.id)),
+    'scheda-reset': d => { const f = $app.querySelector('form.tour-form'); if (f) delete f.dataset.dirty; render(); },
     'tour-toggle-reg': d => { const t = tourById(d.id); t.iscrizioniAperte = !t.iscrizioniAperte; save(); },
     'tour-join': d => {
       if (needVerified()) return;
@@ -2365,7 +2390,8 @@ const App = (() => {
       const data = {
         nome: v.nome.trim(), data: v.data, luogo: v.luogo.trim(), categoriaId: v.categoriaId, puntiRows: v.categoriaId === 'custom' ? puntiRows : null,
         coefficiente: v.coefficiente === '' ? 1 : Number(v.coefficiente),
-        disciplina: Logic.isIndividual(formato) || formato === 'americana_tempo' ? 'doppio' : v.disciplina, genere: v.genere, formato, maxIscritti: Number(v.maxIscritti) || 0,
+        disciplina: t && t.seeds ? t.disciplina : Logic.isIndividual(formato) || formato === 'americana_tempo' ? 'doppio' : v.disciplina,
+        genere: t && t.seeds ? t.genere : v.genere, formato, maxIscritti: Number(v.maxIscritti) || 0,
         iscrizioniAperte: f.elements.iscrizioniAperte.checked, descrizione: v.descrizione.trim()
       };
       if (t) {
@@ -2376,9 +2402,11 @@ const App = (() => {
         t = Logic.normalize(Object.assign({ id: Store.uid('t'), entries: [], config }, data));
         s.tournaments.push(t);
       }
+      const fromScheda = !$dialog.open;
       closeDialog();
       location.hash = '#/tornei/' + t.id;
       save();
+      if (fromScheda) toast('Scheda del torneo salvata.', 'ok');
     },
     'entry-bulk': (v, f) => {
       const t = tourById(v.tid);
@@ -2547,6 +2575,9 @@ const App = (() => {
     if (el && changes[el.dataset.change]) changes[el.dataset.change](el);
     if (e.target.closest('form.tour-form')) syncTourForm();
   });
+
+  // Modifiche non ancora salvate nella scheda: gli aggiornamenti dal database aspettano il salvataggio.
+  document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('form.scheda'); if (f) f.dataset.dirty = '1'; });
 
   document.addEventListener('submit', e => {
     const f = e.target, name = f.dataset.form;
