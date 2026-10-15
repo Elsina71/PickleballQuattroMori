@@ -695,6 +695,23 @@ const App = (() => {
       </tr>`).join('')}</tbody></table></div>`;
   }
 
+  // Classifica dell'americana: punti e set, ordinabile per punti fatti o set vinti.
+  function americanaTable(t) {
+    const crit = Logic.americanaCrit(t), sortBy = (ui.amSort || {})[t.id] || crit;
+    const rows = Logic.americanaStandings(t, sortBy);
+    const name = { punti: 'punti fatti', set: 'set vinti' };
+    const btn = k => `<button class="${k === sortBy ? 'on' : ''}" data-action="am-sort" data-id="${t.id}" data-sort="${k}">${Logic.AMERICANA_CRITERI[k]}</button>`;
+    return `<div class="bands" role="group" aria-label="Ordina la classifica"><span class="muted small">Ordina per:</span> ${btn('punti')}${btn('set')}</div>
+      <div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">G</th><th title="Set vinti" class="${sortBy === 'set' ? 'sorted' : ''}">Set V</th><th title="Set persi">Set P</th>
+        <th title="Punti fatti" class="${sortBy === 'punti' ? 'sorted' : ''}">Punti F</th><th title="Punti subiti">Punti S</th><th title="Differenza punti">+/-</th></tr></thead>
+      <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${pname(t, r.id)}</td><td>${r.played}</td>
+        <td>${sortBy === 'set' ? `<strong>${r.sw}</strong>` : r.sw}</td><td>${r.sl}</td><td>${sortBy === 'punti' ? `<strong>${r.pw}</strong>` : r.pw}</td><td>${r.pl}</td>
+        <td>${r.pw - r.pl > 0 ? '+' : ''}${r.pw - r.pl}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small">Ordinata per ${name[sortBy]}${sortBy === 'set' ? ' (poi differenza set e punti fatti)' : ' (poi set vinti e differenza punti)'}.
+        <strong>Il vincitore finale si decide per ${name[crit]}</strong>${canTours() ? ' — si cambia nella Scheda del torneo' : ''}.</p>`;
+  }
+
   function tabsFor(t) {
     const tabs = [['iscritti', `Iscritti (${t.entries.length})`]];
     if (t.pools) tabs.push(['gironi', t.formato === 'girone_unico' ? 'Girone' : 'Gironi']);
@@ -726,7 +743,7 @@ const App = (() => {
     else if (tab === 'gironi') body = tabPools(t);
     else if (tab === 'tabellone') body = tabBracket(t);
     else if (tab === 'turni') body = tabRounds(t);
-    else if (tab === 'live') body = standingsTable(t, Logic.americanaStandings(t), 0, true) + `<p class="muted small">Ordinata per ${t.config.criterio === 'vittorie' ? 'vittorie, poi punti fatti' : 'punti fatti, poi vittorie'}.</p>`;
+    else if (tab === 'live') body = americanaTable(t);
     else if (tab === 'finale') body = tabFinal(t);
     else if (tab === 'fgironi') body = tabFantasmaPools(t);
     else if (tab === 'fko') body = tabFantasmaKo(t);
@@ -1384,7 +1401,7 @@ const App = (() => {
             <label>Turni<input type="number" min="1" max="30" name="turni" value="${c.turni}"></label>
             <label>Campi disponibili (0 = senza limite)<input type="number" min="0" max="30" name="campi" value="${c.campi}"></label>
           </div>
-          <label>Classifica per<select name="criterio"><option value="punti" ${c.criterio !== 'vittorie' ? 'selected' : ''}>Punti fatti</option><option value="vittorie" ${c.criterio === 'vittorie' ? 'selected' : ''}>Vittorie</option></select></label>
+          <label>Il vincitore finale si calcola in base a<select name="criterio">${Object.entries(Logic.AMERICANA_CRITERI).map(([k, l]) => `<option value="${k}" ${(c.criterio === 'punti' ? 'punti' : 'set') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <p class="muted small">Iscrizione individuale: a ogni turno le coppie cambiano, evitando di ripetere compagni e avversari. Chi è in più riposa, a rotazione.</p>
         </fieldset>
         ${sec(`${icon('users')} Iscrizioni`)}
@@ -2045,6 +2062,7 @@ const App = (() => {
     },
 
     'tour-tab': d => { ui.tab[d.id] = d.tab; render(); },
+    'am-sort': d => { (ui.amSort || (ui.amSort = {}))[d.id] = d.sort; render(); },
     'tour-new': () => tourForm(null),
     'tour-edit': d => tourForm(tourById(d.id)),
     'scheda-reset': d => { const f = $app.querySelector('form.tour-form'); if (f) delete f.dataset.dirty; render(); },
@@ -2550,7 +2568,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
+  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
   // Azioni e moduli del gestore tornei.
   const TOUR = new Set(['tour-new', 'tour-edit', 'tour-toggle-reg', 'entry-add', 'entry-edit', 'entry-remove', 'entry-bulk', 'tour-draw', 'tour-undraw',

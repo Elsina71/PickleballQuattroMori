@@ -554,26 +554,31 @@ const Logic = (() => {
   const americanaComplete = t => !!t.americana && americanaMatches(t).every(m => m.stats);
 
   function playerRows(ids, matches) {
-    const rows = ids.map(id => ({ id, played: 0, w: 0, l: 0, pw: 0, pl: 0 }));
+    const rows = ids.map(id => ({ id, played: 0, w: 0, l: 0, sw: 0, sl: 0, pw: 0, pl: 0 }));
     const by = Object.fromEntries(rows.map(r => [r.id, r]));
     matches.forEach(m => {
       if (!m.stats) return;
       ['a', 'b'].forEach(side => m[side].forEach(id => {
         const r = by[id], s = m.stats[side];
         if (!r) return;
-        r.played++; r.pw += s.pw; r.pl += s.pl;
+        r.played++; r.pw += s.pw; r.pl += s.pl; r.sw += s.sw; r.sl += s.sl;
         if (m.stats.winner === side) r.w++; else r.l++;
       }));
     });
     return rows;
   }
 
-  // Classifica individuale dell'americana: per punti fatti (o per vittorie), poi vittorie/differenza punti.
-  function americanaStandings(t) {
+  // Classifica individuale dell'americana: per punti fatti oppure per set vinti (scelta nella scheda del torneo,
+  // che decide anche il vincitore finale). sortBy permette di vederla ordinata nell'altro modo.
+  // "vittorie" (vecchi tornei) vale come set vinti.
+  const AMERICANA_CRITERI = { punti: 'Punti fatti', set: 'Set vinti' };
+  const byPunti = (x, y) => y.pw - x.pw || y.sw - x.sw || (y.pw - y.pl) - (x.pw - x.pl);
+  const bySet = (x, y) => y.sw - x.sw || (y.sw - y.sl) - (x.sw - x.sl) || y.pw - x.pw || (y.pw - y.pl) - (x.pw - x.pl);
+  const americanaCrit = t => (t.config.criterio === 'punti' ? 'punti' : 'set');
+  function americanaStandings(t, sortBy) {
     const rows = playerRows(t.seeds || [], americanaMatches(t));
-    const byPts = t.config.criterio !== 'vittorie';
-    return rows.sort((x, y) => (byPts ? y.pw - x.pw || y.w - x.w : y.w - x.w || y.pw - x.pw)
-      || (y.pw - y.pl) - (x.pw - x.pl) || seedOf(t, x.id) - seedOf(t, y.id));
+    const cmp = (sortBy || americanaCrit(t)) === 'punti' ? byPunti : bySet;
+    return rows.sort((x, y) => cmp(x, y) || seedOf(t, x.id) - seedOf(t, y.id));
   }
 
   // ---------- torneo fantasma ----------
@@ -1140,7 +1145,7 @@ const Logic = (() => {
     BYE, FORMATS, INDIVIDUAL, isIndividual, individualEntry, TEMPO_CRITERI, quoziente, FINALISTS, POINTS, POOL_TYPES, real, round2, hasPools, hasBracket, defaultConfig, normalize,
     setsToWin, setTarget, validateResult, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
-    americanaMatches, americanaComplete, americanaStandings, placements, status,
+    americanaMatches, americanaComplete, americanaStandings, AMERICANA_CRITERI, americanaCrit, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
     tempoMatches, tempoComplete, tempoStandings, rotazioneStandings, rotazioneShape, isRotazione, TEMPO_SQUADRE, LIVELLI,
     fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
