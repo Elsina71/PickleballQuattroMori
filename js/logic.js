@@ -42,7 +42,7 @@ const Logic = (() => {
       poolSize: 4, qualify: 2, poolType: 'rr', thirdPlace: true,
       turni: 5, campi: 0, criterio: 'punti',
       poolPlayers: 8, poolTurni: 4, finalisti: 8,
-      squadre: 'rotazione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente'
+      squadre: 'rotazione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente', criterioRot: 'punti'
     };
   }
 
@@ -881,15 +881,26 @@ const Logic = (() => {
   }
 
   // Classifica individuale: solo punti fatti. A pari punti stessa posizione.
-  function rotazioneStandings(t) {
-    const rows = (t.tempo.players || []).map(id => ({ id, played: 0, pf: 0 }));
+  // Classifica individuale: punti fatti oppure partite vinte (scelta nella scheda, decide il vincitore finale);
+  // sortBy la mostra ordinata nell'altro modo. A parità piena stessa posizione.
+  const ROT_CRITERI = { punti: 'Punti fatti', vittorie: 'Partite vinte' };
+  const rotCrit = t => (t.config.criterioRot === 'vittorie' ? 'vittorie' : 'punti');
+  function rotazioneStandings(t, sortBy) {
+    const rows = (t.tempo.players || []).map(id => ({ id, played: 0, w: 0, d: 0, l: 0, pf: 0 }));
     const by = Object.fromEntries(rows.map(r => [r.id, r]));
     tempoMatches(t).forEach(m => {
       if (!m.stats) return;
-      ['a', 'b'].forEach(side => m[side].forEach(id => { const r = by[id]; if (r) { r.played++; r.pf += m.stats[side].pf; } }));
+      ['a', 'b'].forEach(side => m[side].forEach(id => {
+        const r = by[id];
+        if (!r) return;
+        r.played++; r.pf += m.stats[side].pf;
+        if (m.stats.draw) r.d++; else if (m.stats.winner === side) r.w++; else r.l++;
+      }));
     });
-    rows.sort((x, y) => y.pf - x.pf || seedOf(t, x.id) - seedOf(t, y.id));
-    rows.forEach((r, i) => { r.pos = i && rows[i - 1].pf === r.pf ? rows[i - 1].pos : i + 1; });
+    const vitt = (sortBy || rotCrit(t)) === 'vittorie';
+    const key = (x, y) => (vitt ? y.w - x.w || y.d - x.d || y.pf - x.pf : y.pf - x.pf || y.w - x.w);
+    rows.sort((x, y) => key(x, y) || seedOf(t, x.id) - seedOf(t, y.id));
+    rows.forEach((r, i) => { r.pos = i && !key(rows[i - 1], r) ? rows[i - 1].pos : i + 1; });
     return rows;
   }
 
@@ -1147,7 +1158,7 @@ const Logic = (() => {
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, AMERICANA_CRITERI, americanaCrit, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,
-    tempoMatches, tempoComplete, tempoStandings, rotazioneStandings, rotazioneShape, isRotazione, TEMPO_SQUADRE, LIVELLI,
+    tempoMatches, tempoComplete, tempoStandings, rotazioneStandings, ROT_CRITERI, rotCrit, rotazioneShape, isRotazione, TEMPO_SQUADRE, LIVELLI,
     fantasmaNextIds, fantasmaAdvance, fantasmaSetFinal, fantasmaUndo,
     RANK_CATS, rankCat, playerSummary, medals,
     tablePoints, pointsRows, givesPoints, entryPoints, playerPoints, entryPlayers, ranking, rankMap, playerHistory

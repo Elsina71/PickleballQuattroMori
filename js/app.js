@@ -703,9 +703,9 @@ const App = (() => {
     const btn = k => `<button class="${k === sortBy ? 'on' : ''}" data-action="am-sort" data-id="${t.id}" data-sort="${k}">${Logic.AMERICANA_CRITERI[k]}</button>`;
     return `<div class="bands" role="group" aria-label="Ordina la classifica"><span class="muted small">Ordina per:</span> ${btn('punti')}${btn('set')}</div>
       <div class="table-wrap"><table class="standings">
-      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">G</th><th title="Set vinti" class="${sortBy === 'set' ? 'sorted' : ''}">Set V</th><th title="Set persi">Set P</th>
+      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">G</th><th title="Partite vinte">V</th><th title="Partite perse">P</th><th title="Set vinti" class="${sortBy === 'set' ? 'sorted' : ''}">Set V</th><th title="Set persi">Set P</th>
         <th title="Punti fatti" class="${sortBy === 'punti' ? 'sorted' : ''}">Punti F</th><th title="Punti subiti">Punti S</th><th title="Differenza punti">+/-</th></tr></thead>
-      <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${pname(t, r.id)}</td><td>${r.played}</td>
+      <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${pname(t, r.id)}</td><td>${r.played}</td><td>${r.w}</td><td>${r.l}</td>
         <td>${sortBy === 'set' ? `<strong>${r.sw}</strong>` : r.sw}</td><td>${r.sl}</td><td>${sortBy === 'punti' ? `<strong>${r.pw}</strong>` : r.pw}</td><td>${r.pl}</td>
         <td>${r.pw - r.pl > 0 ? '+' : ''}${r.pw - r.pl}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted small">Ordinata per ${name[sortBy]}${sortBy === 'set' ? ' (poi differenza set e punti fatti)' : ' (poi set vinti e differenza punti)'}.
@@ -1139,14 +1139,21 @@ const App = (() => {
   }
 
   function tabRotazioneStandings(t) {
-    const rows = Logic.rotazioneStandings(t);
-    const done = Logic.tempoComplete(t) || t.closed;
-    return `<div class="table-wrap"><table class="standings">
-      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">Partite</th><th title="Punti fatti">Punti fatti</th></tr></thead>
-      <tbody>${rows.map(r => `<tr class="${done && r.pos <= 3 ? 'medal m' + r.pos : ''}"><td>${r.pos}</td><td class="name">${pname(t, r.id)}</td>
-        <td>${r.played}</td><td><strong>${r.pf}</strong></td></tr>`).join('')}</tbody>
+    const crit = Logic.rotCrit(t), sortBy = (ui.amSort || {})[t.id] || crit;
+    const rows = Logic.rotazioneStandings(t, sortBy);
+    const done = Logic.tempoComplete(t) || t.closed, draws = rows.some(r => r.d);
+    const name = { punti: 'punti fatti', vittorie: 'partite vinte' };
+    const btn = k => `<button class="${k === sortBy ? 'on' : ''}" data-action="am-sort" data-id="${t.id}" data-sort="${k}">${Logic.ROT_CRITERI[k]}</button>`;
+    const b = (k, v) => (sortBy === k ? `<strong>${v}</strong>` : v);
+    return `<div class="bands" role="group" aria-label="Ordina la classifica"><span class="muted small">Ordina per:</span> ${btn('punti')}${btn('vittorie')}</div>
+      <div class="table-wrap"><table class="standings">
+      <thead><tr><th>#</th><th>Giocatore</th><th title="Partite giocate">G</th><th title="Partite vinte">V</th>${draws ? '<th title="Partite pareggiate">N</th>' : ''}<th title="Partite perse">P</th><th title="Punti fatti">Punti fatti</th></tr></thead>
+      <tbody>${rows.map(r => `<tr class="${done && sortBy === crit && r.pos <= 3 ? 'medal m' + r.pos : ''}"><td>${r.pos}</td><td class="name">${pname(t, r.id)}</td>
+        <td>${r.played}</td><td>${b('vittorie', r.w)}</td>${draws ? `<td>${r.d}</td>` : ''}<td>${r.l}</td><td>${b('punti', r.pf)}</td></tr>`).join('')}</tbody>
     </table></div>
-    <p class="muted small">Classifica individuale per totale dei punti fatti: a ogni giocatore vanno i punti realizzati dalla sua coppia in ogni gara. A pari punti, stessa posizione.
+    <p class="muted small">Classifica individuale: a ogni giocatore vanno i punti e le vittorie della sua coppia in ogni gara.
+      Ordinata per ${name[sortBy]}${sortBy === 'vittorie' ? ' (poi pareggi e punti fatti)' : ' (poi partite vinte)'}; a parità, stessa posizione.
+      <strong>Il vincitore finale si decide per ${name[crit]}</strong>${canTours() ? ' — si cambia nella Scheda del torneo' : ''}.
       ${t.closed && !Logic.tempoComplete(t) ? 'Torneo interrotto dall’organizzatore: vale la classifica al momento dello stop.' : ''}</p>`;
   }
 
@@ -1377,6 +1384,7 @@ const App = (() => {
             <label data-tempo="rotazione">Campi disponibili<input type="number" min="1" max="30" name="tCampi" value="${c.campi || 3}"></label>
             <label data-tempo="iscrizione,sorteggio">Partite massime per squadra<input type="number" min="1" max="50" name="maxPartite" value="${c.maxPartite}"></label>
           </div>
+          <label data-tempo="rotazione">Il vincitore finale si calcola in base a<select name="criterioRot">${opt(Logic.ROT_CRITERI, c.criterioRot === 'vittorie' ? 'vittorie' : 'punti')}</select></label>
           ${drawn ? '<p class="notice small" data-tempo="rotazione">Se cambi turni o campi, salva e poi premi <strong>Rigenera il tabellone e le gare</strong> per rifare il calendario.</p>' : ''}
           <label data-tempo="iscrizione,sorteggio">Vince chi ha<select name="criterioTempo">${Object.entries(Logic.TEMPO_CRITERI).map(([k, l]) => `<option value="${k}" ${c.criterioTempo === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <p class="muted small" data-tempo="rotazione">Iscrizione individuale: l’organizzatore può inserire anche giocatori non registrati (nome, cognome, sesso, livello).
@@ -2401,7 +2409,7 @@ const App = (() => {
         turni: Number(formato === 'americana_tempo' ? v.tTurni : v.turni) || 1, campi: Number(formato === 'americana_tempo' ? v.tCampi : v.campi) || 0,
         poolPlayers: Number(v.poolPlayers) || 8, poolTurni: Number(v.poolTurni) || 1, finalisti: Number(v.finalisti) || 8,
         squadre: t && t.seeds ? t.config.squadre : f.elements.squadre.value, minuti: Number(v.minuti) || 15, maxPartite: Number(v.maxPartite) || 1,
-        criterioTempo: v.criterioTempo
+        criterioTempo: v.criterioTempo, criterioRot: v.criterioRot || 'punti'
       };
       const puntiRows = parseRows(v.puntiRows || '');
       if (v.categoriaId === 'custom' && !puntiRows.length) return formError(f, 'Inserisci la tabella punti del torneo (es. 1=100).');
