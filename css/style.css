@@ -683,3 +683,4 @@ form.scheda .actions { border-top: 1px solid var(--border); box-shadow: 0 -6px 1
 .scorer-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
 @media (max-width: 560px) { .sb-score { font-size: 3.4rem; } .sb-call strong { font-size: 1.9rem; } .sb-half { padding: 8px; } }
 .shirt { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(127,127,127,.6); margin-right: 6px; vertical-align: -2px; }
+.cc-box input:disabled, .cc-box select:disabled { opacity: .45; }
