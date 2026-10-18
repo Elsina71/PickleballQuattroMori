@@ -55,5 +55,9 @@
   <script src="js/referto.js"></script>
   <script src="js/app.js"></script>
   <script type="module" src="js/cloud.js"></script>
+  <script>
+    // copia dell'app sul telefono (si apre anche senza internet)
+    if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  </script>
 </body>
 </html>
