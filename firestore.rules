@@ -102,6 +102,26 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // Account dei campi (scoresheet a bordo campo): li gestisce l'admin.
+    match /scorers/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+    function scorerFor(tid) {
+      return signedIn() && exists(/databases/$(database)/documents/scorers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/scorers/$(request.auth.uid)).data.tid in ['', tid];
+    }
+    // Scoresheet delle gare (pubblici: punteggio in diretta). Li compilano admin, gestori tornei e account dei campi;
+    // il risultato entra nel torneo solo quando chi gestisce il torneo lo conferma (stato "omologato").
+    match /referti/{id} {
+      allow read: if true;
+      function okRef() { return signedIn() && data().tid is string && id.matches(data().tid + '__.+') && data().ev is list && data().ev.size() <= 3000; }
+      allow create: if okRef() && (scorerFor(data().tid) ? data().stato in ['live', 'finito'] : isTourAdmin());
+      allow update: if okRef() && data().tid == resource.data.tid
+        && (scorerFor(data().tid) ? (data().stato in ['live', 'finito'] && resource.data.stato in ['live', 'finito']) : isTourAdmin());
+      allow delete: if isTourAdmin();
+    }
+
     match /tournaments/{id} {
       allow read: if true;
       allow write: if isTourAdmin();

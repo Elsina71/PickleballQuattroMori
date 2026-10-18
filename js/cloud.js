@@ -10,10 +10,10 @@
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
-  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where, getCountFromServer
+  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where, getCountFromServer, updateDoc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -44,7 +44,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
+const raw = { referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
 
@@ -76,6 +76,8 @@ function rebuild() {
     };
   });
   st.bookings = groupBookings(raw.bookings);
+  st.referti = Object.entries(raw.referti).map(([id, r]) => unpackRef(id, r));
+  st.scorers = Object.entries(raw.scorers).map(([id, x]) => Object.assign({}, x, { id })).sort((a, b) => String(a.campo).localeCompare(String(b.campo), undefined, { numeric: true }));
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
@@ -133,6 +135,7 @@ onAuthStateChanged(auth, async u => {
   raw.admins = new Set();
   raw.tourAdmins = new Set();
   raw.notifiche = {};
+  raw.scorers = {}; scorer = null;
   allUsers = false;
   isTourAdmin = false;
   if (u) {
@@ -144,9 +147,12 @@ onAuthStateChanged(auth, async u => {
       privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); allUsers = true; }));
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
       privUnsubs.push(listen('tourAdmins', collection(db, 'tourAdmins'), s => { raw.tourAdmins = new Set(s.docs.map(d => d.id)); }));
+      privUnsubs.push(listen('scorers', collection(db, 'scorers'), s => { raw.scorers = byId(s); }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
     } else {
       try { isTourAdmin = (await getDoc(doc(db, 'tourAdmins', u.uid))).exists(); } catch (e) { isTourAdmin = false; }
+      // account di un campo (tablet a bordo campo): compila gli scoresheet dei tornei
+      if (!isTourAdmin && !raw.players[u.uid]) { try { const sc = await getDoc(doc(db, 'scorers', u.uid)); scorer = sc.exists() ? Object.assign({ id: u.uid }, sc.data()) : null; } catch (e) { scorer = null; } }
       privUnsubs.push(listen('users', doc(db, 'users', u.uid), s => { raw.users = s.exists() ? { [u.uid]: s.data() } : {}; }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', '==', u.uid)), s => { raw.notifiche = byId(s); }));
     }
@@ -163,6 +169,43 @@ let last = null;
 let allUsers = false;
 // Gestore tornei (ruolo limitato ai tornei).
 let isTourAdmin = false;
+// Account di un campo: { campo, tid ('' = tutti i tornei) }
+let scorer = null;
+
+// ---------- scoresheet ----------
+// Le gare di un torneo con lo scoresheet aperto (punteggio in diretta): solo mentre si guarda quel torneo.
+let refUnsub = null, refTid = null;
+function watchReferti(tid) {
+  if (tid === refTid) return;
+  if (refUnsub) refUnsub();
+  refUnsub = null; refTid = tid; raw.referti = {};
+  if (tid) refUnsub = onSnapshot(query(collection(db, 'referti'), where('tid', '==', tid)), s => { raw.referti = byId(s); rebuild(); refresh(); }, onError);
+  rebuild();
+}
+let curUnsub = null, curId = null;
+function watchReferto(id, cb) {
+  if (id === curId) return;
+  if (curUnsub) curUnsub();
+  curUnsub = null; curId = id; raw.refertoCur = null;
+  if (id) curUnsub = onSnapshot(doc(db, 'referti', id), s => { raw.refertoCur = s.exists() ? unpackRef(id, s.data()) : null; if (cb) cb(raw.refertoCur); }, onError);
+}
+// nomi delle due squadre salvati in due campi (niente liste dentro liste nel database)
+const unpackRef = (id, r) => Object.assign({}, r, { id, nomi: r.nomi0 ? [r.nomi0, r.nomi1 || []] : r.nomi || [[], []] });
+const saveReferto = (id, data) => setDoc(doc(db, 'referti', id), Object.assign({}, data, { at: Date.now() }), { merge: true });
+const deleteReferto = id => deleteDoc(doc(db, 'referti', id));
+// Account dei campi: li crea l'admin con un'app secondaria (così resta collegato con il proprio account).
+async function createScorer(email, password, campo, tid) {
+  const app2 = initializeApp(firebaseConfig, 'campo-' + Date.now());
+  const auth2 = getAuth(app2);
+  if (useEmulator) connectAuthEmulator(auth2, 'http://127.0.0.1:9099', { disableWarnings: true });
+  try {
+    const cred = await createUserWithEmailAndPassword(auth2, email.trim(), password);
+    await setDoc(doc(db, 'scorers', cred.user.uid), { email: email.trim(), campo: String(campo).trim(), tid: tid || '' });
+    await signOut(auth2);
+  } catch (e) { throw authError(e); } finally { deleteApp(app2).catch(() => {}); }
+}
+const updateScorer = (id, patch) => updateDoc(doc(db, 'scorers', id), patch);
+const deleteScorer = id => deleteDoc(doc(db, 'scorers', id));
 
 function shapes(st) {
   const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
@@ -292,6 +335,9 @@ window.Cloud = {
   get allUsers() { return allUsers; },
   get lastError() { return lastError; },
   get verified() { return !!user && user.emailVerified; },
+  get scorer() { return scorer; },
+  get refertoCur() { return raw.refertoCur; },
+  watchReferti, watchReferto, saveReferto, deleteReferto, createScorer, updateScorer, deleteScorer,
   resendVerification,
   checkVerified,
   isMain,
