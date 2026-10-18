@@ -730,7 +730,8 @@ const App = (() => {
     const u = me();
     const tabs = tabsFor(t);
     let tab = ui.tab[t.id];
-    if (!tabs.some(x => x[0] === tab)) tab = tabs[tabs.length > 1 ? 1 : 0][0];
+    // senza sorteggio si parte dagli iscritti, poi dalla prima vista del torneo (mai dalla Scheda)
+    if (!tabs.some(x => x[0] === tab)) tab = !t.seeds || tabs.length < 2 || tabs[1][0] === 'scheda' ? tabs[0][0] : tabs[1][0];
     const myEntry = u && t.entries.find(e => e.p1 === u.id || e.p2 === u.id);
     const full = t.maxIscritti && t.entries.length >= t.maxIscritti;
     const c = t.config;
