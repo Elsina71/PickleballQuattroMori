@@ -130,6 +130,22 @@ service cloud.firestore {
       allow delete: if isTourAdmin();
     }
 
+    // Partite amichevoli (scoresheet libero salvato). Le legge chi ha accesso; le crea e aggiorna chi le ha create
+    // (utente con email confermata), l'admin può modificare ed eliminare tutto.
+    match /amichevoli/{id} {
+      allow read: if signedIn();
+      function okAm() {
+        return data().by is string && data().ev is list && data().ev.size() <= 3000
+          && data().vis is list && data().vis.size() <= 5 && data().by in data().vis
+          && data().stato in ['live', 'finito'];
+      }
+      allow create: if verified() && okAm() && data().by == request.auth.uid;
+      allow update: if verified() && okAm() && data().by == request.auth.uid && resource.data.by == request.auth.uid;
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+      allow update: if isAdmin() && okAm();
+      allow delete: if isAdmin();
+    }
+
     match /tournaments/{id} {
       allow read: if true;
       allow write: if isTourAdmin();

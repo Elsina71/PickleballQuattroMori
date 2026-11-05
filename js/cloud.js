@@ -10,6 +10,7 @@
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
+//   amichevoli/{id}      partite amichevoli (scoresheet libero salvato): le vede chi ha giocato (vis = uid dei soci + chi l'ha creata)
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
@@ -44,7 +45,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
+const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
 
@@ -77,6 +78,7 @@ function rebuild() {
   });
   st.bookings = groupBookings(raw.bookings);
   st.referti = Object.entries(raw.referti).map(([id, r]) => unpackRef(id, r));
+  st.amichevoli = Object.entries(raw.amichevoli).map(([id, a]) => Object.assign({}, a, { id }));
   st.scorers = Object.entries(raw.scorers).map(([id, x]) => Object.assign({}, x, { id })).sort((a, b) => String(a.campo).localeCompare(String(b.campo), undefined, { numeric: true }));
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -135,6 +137,7 @@ onAuthStateChanged(auth, async u => {
   raw.admins = new Set();
   raw.tourAdmins = new Set();
   raw.notifiche = {};
+  raw.amichevoli = {};
   raw.scorers = {}; scorer = null;
   allUsers = false;
   isTourAdmin = false;
@@ -143,6 +146,8 @@ onAuthStateChanged(auth, async u => {
     if (!isAdmin) {
       try { isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists(); } catch (e) { isAdmin = false; }
     }
+    // partite amichevoli in cui l'utente ha giocato (o che ha creato)
+    privUnsubs.push(onSnapshot(query(collection(db, 'amichevoli'), where('vis', 'array-contains', u.uid)), s => { raw.amichevoli = byId(s); rebuild(); refresh(); }, onError));
     if (isAdmin) {
       privUnsubs.push(listen('users', collection(db, 'users'), s => { raw.users = byId(s); allUsers = true; }));
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
@@ -197,6 +202,10 @@ function watchReferto(id, cb) {
 const unpackRef = (id, r) => Object.assign({}, r, { id, nomi: r.nomi0 ? [r.nomi0, r.nomi1 || []] : r.nomi || [[], []] });
 const saveReferto = (id, data) => setDoc(doc(db, 'referti', id), Object.assign({}, data, { at: Date.now() }), { merge: true });
 const deleteReferto = id => deleteDoc(doc(db, 'referti', id));
+// partite amichevoli
+const saveAmichevole = (id, data) => setDoc(doc(db, 'amichevoli', id), Object.assign({}, data, { at: Date.now() }), { merge: true });
+const getAmichevole = id => getDoc(doc(db, 'amichevoli', id)).then(s => (s.exists() ? Object.assign({ id }, s.data()) : null));
+const deleteAmichevole = id => deleteDoc(doc(db, 'amichevoli', id));
 // Account dei campi: li crea l'admin con un'app secondaria (così resta collegato con il proprio account).
 async function createScorer(email, password, campo, tid) {
   const app2 = initializeApp(firebaseConfig, 'campo-' + Date.now());
@@ -346,7 +355,7 @@ window.Cloud = {
   get verified() { return !!user && (user.emailVerified || !!(raw.users[user.uid] && raw.users[user.uid].approvato)); },
   get scorer() { return scorer; },
   get refertoCur() { return raw.refertoCur; },
-  watchReferti, watchReferto, saveReferto, deleteReferto, createScorer, updateScorer, deleteScorer,
+  watchReferti, watchReferto, saveReferto, deleteReferto, saveAmichevole, getAmichevole, deleteAmichevole, createScorer, updateScorer, deleteScorer,
   resendVerification,
   checkVerified,
   isMain,

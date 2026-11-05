@@ -640,7 +640,7 @@ const App = (() => {
     const list = S().tournaments.slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
     const open = list.filter(t => !t.closed), done = list.filter(t => t.closed).reverse();
     return `
-      ${sectionHead('<span class="h1">Tornei</span>', `<span class="actions"><a class="btn" href="#/referto/libero">${icon('clipboard-text')} Scoresheet libero</a>${canTours() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : ''}</span>`)}
+      ${sectionHead('<span class="h1">Tornei</span>', `<span class="actions"><a class="btn" href="#/referto/libero">${icon('clipboard-text')} Partita amichevole</a>${canTours() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : ''}</span>`)}
       <section>${sectionHead('In corso e in programma')}
         ${open.length ? `<div class="grid">${open.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
       <section>${sectionHead('Conclusi')}
@@ -1798,6 +1798,7 @@ const App = (() => {
           <h2>${icon('trophy')} I miei tornei</h2>
           ${tours.length ? `<ul class="plain">${tours.map(t => `<li><a href="#/tornei/${t.id}">${esc(t.nome)}</a> ${statusBadge(t)}</li>`).join('')}</ul>` : '<p class="muted">Nessun torneo. <a href="#/tornei">Vedi i tornei</a></p>'}
         </section>
+        ${window.Referto.amichevoliBlock(u.id)}
         <section class="card">
           <h2>${icon('user')} I miei dati</h2>
           <form data-form="profile">
@@ -2030,7 +2031,7 @@ const App = (() => {
     // l'account del campo, appena entrato, va alle sue gare
     if (scorerNow() && !ui.campoRouted && (page === '' || page === 'profilo')) { ui.campoRouted = true; location.hash = '#/campo'; return; }
     let html;
-    if (!Store.ready && page !== 'profilo' && !(page === 'referto' && parts[1] === 'libero')) html = loadingView();
+    if (!Store.ready && page !== 'profilo' && !(page === 'referto' && ['libero', 'amichevole'].includes(parts[1]))) html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
     else if (page === 'referto') html = window.Referto.view(parts);
     else if (page === 'campo') html = viewCampo(parts[1]);

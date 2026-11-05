@@ -4,7 +4,7 @@
   // Quattro Mori è solo in italiano: T() restituisce il testo con i valori al posto di {0}, {1}...
   if (!window.T) window.T = (s, v) => (v ? String(s).replace(/\{(\d+)\}/g, (m, i) => (v[i] == null ? '' : v[i])) : s);
   let H = null;   // helper dell'app
-  const ui = { ref: null, to: null, saveTimer: null, toTimer: null };
+  const ui = { ref: null, to: null, saveTimer: null, toTimer: null, reset: null, resetTimer: null, undoReset: null, big: false, flicOpen: false };
   const LS = 'pbm-referto-libero';
 
   // colori delle maglie (scoresheet libero)
@@ -34,6 +34,16 @@
     if (c.tra) parts.push(T("cambio campo tra i game"));
     if (c.durante !== 'no') parts.push(`${c.durante === 'tutti' ? T("in ogni game") : T("nel game decisivo")} ${Number(c.a) ? T("a {0} punti", [c.a]) : T("a metà")}`);
     return parts.length ? parts.join(', ') : T("nessun cambio campo"); };
+  // soci registrati per l'elenco a scelta del modulo (nome e cognome; con omonimi si aggiunge un numero)
+  function players() {
+    const us = ((H && H.S().users) || []).filter(u => u.nome || u.cognome).map(u => ({ id: u.id, label: `${u.nome} ${u.cognome}`.trim() }));
+    const seen = {};
+    us.forEach(u => { seen[u.label] = (seen[u.label] || 0) + 1; });
+    const n = {};
+    return us.map(u => (seen[u.label] > 1 ? { id: u.id, label: `${u.label} (${(n[u.label] = (n[u.label] || 0) + 1)})` } : u)).sort((a, b) => a.label.localeCompare(b.label));
+  }
+  const playerId = name => { const p = players().find(x => x.label.toLowerCase() === String(name).toLowerCase()); return p ? p.id : ''; };
+  const canSave = () => !!(window.Cloud && window.Cloud.user && window.Cloud.verified && window.Store.current() && !window.Store.current().pending && !window.Cloud.scorer);
   const refId = (tid, key) => `${tid}__${String(key).replace(/\//g, '_')}`;
   const sistemaLabel = c => (c.sistema === 'rally' ? T("Rally scoring") : T("Punteggio classico"));
 
@@ -57,6 +67,22 @@
 
   // ---------- apertura ----------
   function open(parts) {
+    if (parts[1] === 'amichevole' && parts[2]) {
+      const id = parts[2];
+      if (!ui.ref || ui.ref.amico !== id) {
+        ui.ref = { libero: true, amico: id, cfg: null, nomi: null, ev: [], loading: true };
+        const r = ui.ref;
+        window.Cloud.getAmichevole(id).then(d => {
+          if (ui.ref !== r) return;
+          if (!d) { r.missing = true; r.loading = false; H.refresh(); return; }
+          const me = window.Store.current();
+          Object.assign(r, { cfg: d.cfg, nomi: [d.nomi0 || [], d.nomi1 || []], ids: [d.ids0 || [], d.ids1 || []], colori: d.colori || null, ev: d.ev || [],
+            by: d.by, data: d.data || '', readonly: !(me && (me.id === d.by || me.role === 'admin')), loading: false });
+          H.refresh();
+        }).catch(e => { if (ui.ref === r) { r.loading = false; r.missing = true; H.toast(e.code || e.message, 'err'); H.refresh(); } });
+      }
+      return ui.ref;
+    }
     if (parts[1] === 'libero') {
       if (!ui.ref || !ui.ref.libero) {
         let saved = null;
@@ -82,12 +108,28 @@
     }
     return ui.ref;
   }
-  function close() { window.Cloud && window.Cloud.watchReferto && window.Cloud.watchReferto(null); }
+  function close() {
+    window.Cloud && window.Cloud.watchReferto && window.Cloud.watchReferto(null);
+    if (window.Flic) window.Flic.setHandler(null);
+    if (ui.big) setBig(false);
+    wake(false);
+  }
 
   function persist(now) {
     const r = ui.ref;
     if (!r) return;
-    if (r.libero) { try { localStorage.setItem(LS, JSON.stringify(r)); } catch (e) { /* ignora */ } return; }
+    if (r.libero) {
+      try { if (!r.amico || r.mine) localStorage.setItem(LS, JSON.stringify(r)); } catch (e) { /* ignora */ }
+      if (r.amico && !r.readonly) {
+        clearTimeout(ui.saveTimer);
+        ui.saveTimer = setTimeout(() => {
+          const st = Score.replay(r.cfg, r.ev);
+          window.Cloud.saveAmichevole(r.amico, { ev: r.ev.slice(), stato: st.phase === 'end' ? 'finito' : 'live', sintesi: sintesi(r, st) })
+            .catch(e => H.toast(T("Partita non salvata: {0}", [e.code || e.message]), 'err'));
+        }, now ? 0 : 1200);
+      }
+      return;
+    }
     r.dirty = true;
     clearTimeout(ui.saveTimer);
     // diretta punto per punto, ma raggruppando i tocchi ravvicinati (meno scritture sul database)
@@ -101,7 +143,7 @@
   }
 
   function canEdit(r) {
-    if (r.libero) return true;
+    if (r.libero) return !r.readonly && !r.loading;
     const t = H.tourById(r.tid);
     return H.canScore(t) && r.stato !== 'omologato';
   }
@@ -109,29 +151,36 @@
   // ---------- schermata ----------
   function view(parts) {
     const r = open(parts);
-    if (!r) return H.empty(T("Gara non trovata."), 'alert-circle');
-    if (r.libero && !r.cfg) return freeSetup();
+    if (!r || r.missing) return H.empty(T("Gara non trovata."), 'alert-circle');
+    if (r.loading) return `<p class="muted">${T("Caricamento…")}</p>`;
+    if (r.libero && !r.cfg) { if (window.Flic) window.Flic.setHandler(null); return freeSetup(); }
     const t = r.libero ? null : H.tourById(r.tid);
     const edit = canEdit(r);
     const st = Score.replay(r.cfg, r.ev);
-    const back = r.libero ? `<a href="#/tornei">${T("{0} Tornei", [H.icon('arrow-left')])}</a>` : `<a href="#/tornei/${r.tid}">${T("{0} Torneo", [H.icon('arrow-left')])}</a>`;
+    if (window.Flic) window.Flic.setHandler(edit ? onFlic : null);
+    wake(edit);
+    const back = r.amico ? `<a href="#/profilo">${T("{0} Profilo", [H.icon('arrow-left')])}</a>` : r.libero ? `<a href="#/tornei">${T("{0} Tornei", [H.icon('arrow-left')])}</a>` : `<a href="#/tornei/${r.tid}">${T("{0} Torneo", [H.icon('arrow-left')])}</a>`;
     const head = `<div class="sb-head"><p>${back}</p>
-      <h1 class="sb-title">${H.icon('clipboard-text')} ${r.libero ? T("Scoresheet libero") : T("Scoresheet")}</h1>
+      <h1 class="sb-title">${H.icon('clipboard-text')} ${r.libero ? T("Partita amichevole") : T("Scoresheet")}${r.amico ? ` <span class="badge ok">${T("salvata")}</span>` : ''}</h1>
       <p class="muted small">${t ? H.esc(t.nome) + ' · ' : ''}${sistemaLabel(r.cfg)} · ${r.cfg.giochi === 1 ? T("game unico") : T("{0} game su {1}", [Score.needWins(r.cfg), r.cfg.giochi])} · ${T("ai {0}", [r.cfg.punti[0]])}${r.cfg.giochi > 1 && r.cfg.punti[r.cfg.giochi - 1] !== r.cfg.punti[0] ? ' ' + T("(decisivo ai {0})", [r.cfg.punti[r.cfg.giochi - 1]]) : ''} · ${ccText(r.cfg)}</p></div>`;
     if (!r.libero && !r.loaded) return head + `<p class="muted">${T("Caricamento…")}</p>`;
     if (!edit && !r.ev.length) return head + H.empty(T("Lo scoresheet di questa gara non è ancora iniziato."), 'clipboard-text');
     let body;
     if (st.phase === 'setup' || st.phase === 'gameover') body = (st.phase === 'gameover' ? gameOverBanner(r, st) : '') + (edit ? startForm(r, st) : `<p class="muted">${T("In attesa dell’inizio del game.")}</p>`);
     else body = board(r, st, edit);
-    return `<div class="sb-page">${head}${body}${history(r, st)}${tools(r, st, edit)}</div>`;
+    const reset = edit && ui.reset && ui.reset.until > Date.now() ? `<div class="notice warn-box sb-banner sb-reset">${H.icon('alert-triangle')} <span><strong>${T("Azzerare la partita?")}</strong> ${T("Tieni premuto di nuovo il pulsante entro 5 secondi, oppure conferma qui.")}</span>
+      <button class="btn small danger" data-action="ref-reset-ok">${T("Azzera")}</button><button class="btn small" data-action="ref-reset-no">${T("No")}</button></div>` : '';
+    const sim = edit && window.Flic && window.Flic.cfg.sim && st.phase !== 'end' ? simButtons(r) : '';
+    return `<div class="sb-page ${ui.big ? 'sb-big' : ''}">${ui.big ? '' : head}${reset}${sim}${body}${history(r, st)}${tools(r, st, edit)}${edit && !ui.big ? flicPanel(r) : ''}</div>`;
   }
 
   function freeSetup() {
     const pts = [11, 15, 21].map(p => `<option ${p === 11 ? 'selected' : ''}>${p}</option>`).join('');
     return `<div class="sb-page"><p><a href="#/tornei">${T("{0} Tornei", [H.icon('arrow-left')])}</a></p>
-      <h1>${H.icon('clipboard-text')} ${T("Scoresheet libero")}</h1>
-      <p class="muted">${T("Per una partita qualsiasi: il punteggio resta solo su questo dispositivo e alla fine puoi scaricare il PDF.")}</p>
+      <h1>${H.icon('clipboard-text')} ${T("Partita amichevole")}</h1>
+      <p class="muted">${T("Per una partita qualsiasi, fuori dai tornei. Il punteggio si tiene toccando lo schermo oppure con i due pulsanti Flic (uno per squadra). Non assegna punti di classifica.")}</p>
       <form data-form="ref-libero" class="card">
+        <datalist id="sb-giocatori">${players().map(p => `<option value="${H.esc(p.label)}"></option>`).join('')}</datalist>
         <div class="row">
           <label>${T("Gioco")}<select name="doppio"><option value="1">${T("Doppio")}</option><option value="0">${T("Singolo")}</option></select></label>
           <label>${T("Sistema di punteggio")}<select name="sistema"><option value="sideout">${T("Classico (punto solo a chi serve)")}</option><option value="rally">${T("Rally scoring (ogni scambio è un punto)")}</option></select></label>
@@ -143,10 +192,12 @@
         </div>
         ${ccFields({})}
         ${['a', 'b'].map((k, i) => `<fieldset><legend>${T("Squadra {0}", [i + 1])}</legend>
-          <div class="row"><label>${T("Giocatore 1 (parte a destra)")}<input name="${k}0" maxlength="40" required></label>
-            <label>${T("Giocatore 2 (parte a sinistra)")}<input name="${k}1" maxlength="40"></label>
+          <div class="row"><label>${T("Giocatore 1 (parte a destra)")}<input name="${k}0" maxlength="40" required list="sb-giocatori" autocomplete="off"></label>
+            <label>${T("Giocatore 2 (parte a sinistra)")}<input name="${k}1" maxlength="40" list="sb-giocatori" autocomplete="off"></label>
             <label>${T("Colore maglia")}${colorSelect('c' + i, i ? '#e53935' : '#1e5bd8')}</label></div></fieldset>`).join('')}
-        <p class="muted small">${T("Nel singolo basta il giocatore 1. Chi serve per primo e chi parte a destra si possono cambiare all’inizio di ogni game.")}</p>
+        <p class="muted small">${T("Scrivi il nome e scegli i soci dall’elenco; per un ospite scrivi semplicemente il nome. Nel singolo basta il giocatore 1. Chi serve per primo e chi parte a destra si possono cambiare all’inizio di ogni game.")}</p>
+        ${canSave() ? `<label class="check"><input type="checkbox" name="salva" value="1" checked> ${T("Salva la partita nel mio profilo e in quello dei soci che giocano")}</label>`
+          : `<p class="muted small">${T("Accedi con il tuo account (email confermata) per salvare la partita nel profilo dei giocatori; senza accesso resta solo su questo dispositivo.")}</p>`}
         <p class="form-error" hidden></p>
         <div class="actions"><button class="btn primary">${T("{0} Prepara la partita", [H.icon('player-play')])}</button></div>
       </form></div>`;
@@ -195,7 +246,8 @@
       <button class="btn small" data-action="ref-to-end">${T("Riprendi")}</button></div>` : '';
     const end = st.phase === 'end' ? endBanner(r, st, edit) : '';
     return `${end}${cc}${to}
-      <div class="sb-call"><span class="muted small">${T("Chiamata")}</span> <strong>${G.call}</strong> <span class="muted small">${T("Game {0}", [G.n + 1])}</span></div>
+      <div class="sb-call"><span class="muted small">${T("Chiamata")}</span> <strong>${G.call}</strong> <strong class="sb-side">${G.side === 'destra' ? T("destra") : T("sinistra")}</strong> <span class="muted small">${T("Game {0}", [G.n + 1])}</span>
+        <button class="btn small ghost" data-action="ref-say" title="${T("Leggi il punteggio")}" aria-label="${T("Leggi il punteggio")}">${H.icon('volume')}</button></div>
       <div class="sb-court">${order.map(half).join('')}</div>`;
   }
 
@@ -219,10 +271,12 @@
 
   function tools(r, st, edit) {
     const b = [];
-    if (edit && r.ev.length) b.push(`<button class="btn" data-action="ref-undo">${H.icon('arrow-back-up')} ${T("Annulla l’ultima azione")}</button>`);
+    if (edit && (r.ev.length || (ui.undoReset && ui.undoReset.r === r))) b.push(`<button class="btn" data-action="ref-undo">${H.icon('arrow-back-up')} ${T("Annulla l’ultima azione")}</button>`);
     if (edit && st.phase === 'play' && !(H.tourById(r.tid) && Array.isArray((H.findMatch(H.tourById(r.tid), r.key) || {}).a))) b.push(`<button class="btn" data-action="ref-retire">${H.icon('flag-off')} ${T("Ritiro")}</button>`);
-    if (r.ev.length) b.push(`<button class="btn" data-action="ref-pdf">${H.icon('file-download')} ${T("Scarica PDF")}</button>`);
-    if (r.libero) b.push(`<button class="btn" data-action="ref-new">${H.icon('refresh')} ${T("Nuova partita")}</button>`);
+    if (edit && r.ev.length) b.push(`<button class="btn" data-action="ref-reset">${H.icon('eraser')} ${T("Azzera")}</button>`);
+    if (r.ev.length && !ui.big) b.push(`<button class="btn" data-action="ref-pdf">${H.icon('file-download')} ${T("Scarica PDF")}</button>`);
+    if (r.libero && !ui.big) b.push(`<button class="btn" data-action="ref-new">${H.icon('refresh')} ${T("Nuova partita")}</button>`);
+    if (st.phase !== 'setup' || r.ev.length) b.push(`<button class="btn" data-action="ref-big">${H.icon(ui.big ? 'minimize' : 'maximize')} ${ui.big ? T("Esci dal tabellone") : T("Tabellone")}</button>`);
     return b.length ? `<div class="actions wrap sb-tools">${b.join('')}</div>` : '';
   }
 
@@ -230,20 +284,159 @@
 
   // ---------- azioni ----------
   const cur = () => ui.ref;
-  function push(e) {
+  function push(e, kind) {
     const r = cur();
     if (!r || !canEdit(r)) return;
-    r.ev.push(e);
+    const before = Score.replay(r.cfg, r.ev);
+    [].concat(e).forEach(x => r.ev.push(x));
+    ui.undoReset = null;
     if (!r.libero && r.stato === 'finito') r.stato = 'live';
     persist();
     H.render();
+    speak(r, before, kind);
     if (navigator.vibrate) try { navigator.vibrate(15); } catch (err) { /* ignora */ }
+  }
+  // lettura vocale dopo ogni azione (manuale o con i pulsanti)
+  function speak(r, before, kind) {
+    if (!window.Voce || !window.Voce.on) return;
+    const after = Score.replay(r.cfg, r.ev);
+    let txt = window.Voce.announce(before, after, r.nomi, kind);
+    if (kind === 'timeout') txt = T("Timeout {0}.", [window.Voce.teamText(r.nomi[r.ev[r.ev.length - 1][1]])]);
+    window.Voce.say(txt);
+  }
+  function undo() {
+    const r = cur(); if (!r || !canEdit(r)) return;
+    // subito dopo un azzeramento, "annulla" rimette la partita com'era
+    if (!r.ev.length && ui.undoReset && ui.undoReset.r === r) {
+      r.ev = ui.undoReset.ev; ui.undoReset = null;
+      persist(); H.render();
+      if (window.Voce) window.Voce.say(T("Partita ripristinata.") + ' ' + window.Voce.callText(Score.replay(r.cfg, r.ev).cur));
+      return;
+    }
+    if (!r.ev.length) return;
+    const before = Score.replay(r.cfg, r.ev);
+    r.ev.pop();
+    if (!r.libero && r.stato === 'finito') r.stato = 'live';
+    persist(); H.render();
+    speak(r, before, 'undo');
+  }
+  // azzeramento: si chiede conferma (seconda pressione lunga entro 5 secondi o pulsante sullo schermo)
+  function askReset() {
+    const r = cur(); if (!r || !canEdit(r) || !r.ev.length) return;
+    if (ui.reset && ui.reset.until > Date.now()) return doReset();
+    ui.reset = { until: Date.now() + 5000 };
+    clearTimeout(ui.resetTimer);
+    ui.resetTimer = setTimeout(() => { ui.reset = null; H.render(); }, 5000);
+    H.render();
+    if (window.Voce) window.Voce.say(T("Azzerare la partita? Tieni premuto di nuovo per confermare."));
+  }
+  function doReset() {
+    const r = cur();
+    ui.reset = null; clearTimeout(ui.resetTimer);
+    if (!r || !canEdit(r) || !r.ev.length) { H.render(); return; }
+    ui.undoReset = { r, ev: r.ev.slice() };
+    r.ev = [];
+    if (!r.libero && r.stato === 'finito') r.stato = 'live';
+    persist(true); H.render();
+    if (window.Voce) window.Voce.say(T("Partita azzerata."));
+    H.toast(T("Partita azzerata: due pressioni rapide (o Annulla) la ripristinano."), 'ok');
+  }
+  // gesti dei pulsanti Flic (squadra 0/1)
+  function onFlic(team, g) {
+    const r = cur();
+    if (!r || !r.cfg || !canEdit(r)) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (g === 'hold') return askReset();
+    if (ui.reset) { ui.reset = null; clearTimeout(ui.resetTimer); }
+    if (g === 'double') return undo();
+    if (g !== 'click') return;
+    const st = Score.replay(r.cfg, r.ev);
+    if (st.phase === 'play') {
+      // se c'era da cambiare campo, la pressione vuol dire che il cambio è stato fatto
+      push(st.cur.needCC ? ['C', team ? 'B' : 'A'] : (team ? 'B' : 'A'));
+    } else if (st.phase === 'setup' || st.phase === 'gameover') {
+      // inizio del game: serve la squadra che preme; a destra come nel game precedente
+      const prev = st.games[st.games.length - 1], rr = prev ? prev.start.r : [0, 0];
+      push('G' + team + rr[0] + rr[1]);
+    } else if (window.Voce) window.Voce.say(window.Voce.announce(null, st, r.nomi), true);
+  }
+  // schermo sempre acceso durante la partita (il telefono non va in blocco e i pulsanti restano collegati)
+  let lock = null;
+  function wake(on) {
+    if (!('wakeLock' in navigator)) return;
+    if (on && !lock && document.visibilityState === 'visible') {
+      lock = 'attesa';
+      navigator.wakeLock.request('screen').then(l => { lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); }).catch(() => { lock = null; });
+    } else if (!on && lock && lock !== 'attesa') { lock.release().catch(() => {}); lock = null; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && /^#\/referto/.test(location.hash) && H) H.render(); });
+  function setBig(on) {
+    ui.big = on;
+    document.body.classList.toggle('sb-fullscreen', on);
+    try {
+      if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+      if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } catch (e) { /* schermo intero non disponibile */ }
+  }
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && ui.big) { ui.big = false; document.body.classList.remove('sb-fullscreen'); H && H.render(); } });
+
+  // due pulsanti sullo schermo che si comportano come i Flic (prove senza pulsanti)
+  function simButtons(r) {
+    const F = window.Flic, team = b => (F.cfg.swap ? 1 - b : b);
+    return `<div class="flic-sim">${[0, 1].map(b => `<button type="button" class="flic-sim-btn" data-flic-sim="${b}" ${r.colori ? `style="--sim:${r.colori[team(b)]}"` : ''}>
+      <span>${T("Flic {0}", [b + 1])}</span><small>${H.esc(teamLabel(r, team(b)))}</small></button>`).join('')}
+      <p class="muted small">${T("Simulatore: tocca = vince l’azione · tocca 2 volte = annulla · tieni premuto = azzera")}</p></div>`;
+  }
+
+  // impostazioni dei pulsanti Flic e della voce
+  function flicPanel(r) {
+    const F = window.Flic, V = window.Voce;
+    if (!F) return '';
+    const open = ui.flicOpen, c = F.cfg, L = F.learning;
+    const head = `<button class="btn ${open ? 'primary' : ''}" data-action="ref-flic-panel">${H.icon('hand-click')} ${T("Pulsanti Flic e voce")}</button>
+      <span class="muted small">${V && V.on ? T("voce attiva") : T("voce spenta")}${F.wsState === 'collegato' ? ' · ' + T("ponte collegato") : ''}</span>`;
+    if (!open) return `<div class="actions sb-flic-head">${head}</div>`;
+    const learnBtn = (b, slot, lbl) => L && L.team === b && L.slot === slot
+      ? `<button class="btn small primary" data-action="ref-flic-cancel">${T("Premi ora il pulsante… (tocca per annullare)")}</button>`
+      : `<button class="btn small" data-action="ref-flic-learn" data-b="${b}" data-slot="${slot}">${lbl}</button>`;
+    const team = b => (c.swap ? 1 - b : b);
+    const row = b => {
+      const k = c.keys[b] || {};
+      const extra = ['click', 'double', 'hold'].map(g => `<span class="chip">${{ click: T("1 pressione"), double: T("2 pressioni"), hold: T("lunga") }[g]}: ${k[g] ? H.esc(F.keyLabel(k[g])) + ` <a href="#" data-action="ref-flic-clear" data-b="${b}" data-slot="${g}" aria-label="${T("Togli")}">×</a>` : '—'} ${learnBtn(b, g, T("Abbina"))}</span>`).join(' ');
+      return `<div class="flic-row"><p><strong>${T("Pulsante {0}", [b + 1])}</strong> → ${H.esc(teamLabel(r, team(b)))}</p>
+        <p class="small">${T("Tasto (come tastiera Bluetooth)")}: <strong>${H.esc(F.keyLabel(k.press))}</strong> ${learnBtn(b, 'press', T("Abbina tasto"))}</p>
+        <details class="small"><summary>${T("Tasti separati per i gesti (facoltativo)")}</summary><p>${extra}</p></details>
+        <p class="small">${T("Ponte sul PC")}: <strong>${c.bridge[b] ? H.esc(c.bridge[b]) : '—'}</strong> ${F.wsState === 'collegato' ? learnBtn(b, 'bridge', T("Abbina dal ponte")) : ''}</p></div>`;
+    };
+    const wiz = L && ['press', 'bridge'].includes(L.slot) && ui.wizard != null
+      ? `<div class="notice sb-banner flic-wiz">${H.icon('hand-click')} <span><strong>${T("Premi il pulsante di {0}", [H.esc(teamLabel(r, team(L.team)))])}</strong> (${T("pulsante {0} di 2", [L.team + 1])})</span>
+        <button class="btn small" data-action="ref-flic-cancel">${T("Annulla")}</button></div>`
+      : `<div class="actions wrap"><button class="btn primary" data-action="ref-flic-wizard">${H.icon('link')} ${T("Abbina i pulsanti")}</button>
+        ${F.wsState === 'collegato' ? `<button class="btn" data-action="ref-flic-wizard" data-slot="bridge">${H.icon('link')} ${T("Abbina dal ponte")}</button>` : ''}</div>`;
+    return `<div class="actions sb-flic-head">${head}</div>
+      <section class="card sb-flic">
+        <h3>${H.icon('hand-click')} ${T("Pulsanti Flic")}</h3>
+        <p class="muted small">${T("Telefono o tablet (iPhone, Android) e PC: il Flic si abbina come tastiera Bluetooth nelle impostazioni Bluetooth del dispositivo; poi qui “Abbina i pulsanti” e si preme il pulsante di ogni squadra.")}</p>
+        ${wiz}
+        <h3>${H.icon('volume')} ${T("Voce")}</h3>
+        <p>${V && V.supported() ? `<button class="btn small ${V.on ? 'primary' : ''}" data-action="ref-voce">${V.on ? T("Voce attiva: spegni") : T("Attiva la voce")}</button>
+          <button class="btn small" data-action="ref-say">${T("Prova")}</button>` : `<span class="muted">${T("Questo browser non ha la sintesi vocale.")}</span>`}</p>
+        <p class="muted small">${T("Dopo ogni azione: punti di chi serve, punti di chi riceve, battitore (1 o 2) e lato del servizio, es. “9-7-2 sinistra”. Avvisa anche cambio campo, fine game e fine partita.")}</p>
+        <h3>${H.icon('list-details')} ${T("Comandi e dettagli")}</h3>
+        <p class="muted small">${T("1 pressione = la squadra vince l’azione (punto o cambio palla) · 2 pressioni rapide = annulla l’ultima azione · pressione lunga = azzera la partita (si conferma con una seconda pressione lunga).")}</p>
+        ${[0, 1].map(row).join('')}
+        <div class="actions wrap"><button class="btn small" data-action="ref-flic-swap">${H.icon('arrows-exchange')} ${T("Inverti i pulsanti")}</button>
+          <button class="btn small ${c.sim ? 'primary' : ''}" data-action="ref-flic-sim">${H.icon('device-gamepad-2')} ${c.sim ? T("Nascondi simulatore") : T("Mostra simulatore")}</button></div>
+        <form data-form="ref-ponte" class="row flic-ponte"><label>${T("Ponte sul PC (programma Flic)")}<input name="ws" value="${H.esc(c.ws)}" placeholder="ws://localhost:8765"></label>
+          <span class="actions">${F.wsState === 'off' ? `<button class="btn small">${T("Collega")}</button>` : `<button class="btn small" type="button" data-action="ref-ponte-off">${T("Scollega")}</button>`}
+          <span class="muted small">${{ off: T("non collegato"), connessione: T("collegamento…"), collegato: T("collegato"), riconnessione: T("ponte non raggiungibile, riprovo…"), errore: T("indirizzo non valido") }[F.wsState] || ''}</span></span></form>
+      </section>`;
   }
   const actions = {
     'ref-rally': d => push(Number(d.w) === 0 ? 'A' : 'B'),
     'ref-to': d => {
       const r = cur(); if (!r) return;
-      push('T' + d.t);
+      push('T' + d.t, 'timeout');
       ui.to = { id: r.id || 'libero', t: Number(d.t), end: Date.now() + 60000 };
       clearInterval(ui.toTimer);
       ui.toTimer = setInterval(() => { const el = document.querySelector('[data-to-left]'); if (!el || !ui.to) { clearInterval(ui.toTimer); return; } el.textContent = toLeft(); }, 500);
@@ -251,11 +444,33 @@
     },
     'ref-to-end': () => { ui.to = null; clearInterval(ui.toTimer); H.render(); },
     'ref-cc': () => push('C'),
-    'ref-undo': () => {
-      const r = cur(); if (!r || !canEdit(r) || !r.ev.length) return;
-      r.ev.pop();
-      if (!r.libero && r.stato === 'finito') r.stato = 'live';
-      persist(); H.render();
+    'ref-undo': () => undo(),
+    'ref-reset': () => askReset(),
+    'ref-reset-ok': () => doReset(),
+    'ref-reset-no': () => { ui.reset = null; clearTimeout(ui.resetTimer); H.render(); },
+    'ref-say': () => { const r = cur(); if (!r || !r.cfg || !window.Voce) return; const st = Score.replay(r.cfg, r.ev); window.Voce.say(st.phase === 'play' ? window.Voce.callText(st.cur) : window.Voce.announce(null, st, r.nomi), true); },
+    'ref-voce': () => { window.Voce.setOn(!window.Voce.on); if (window.Voce.on) window.Voce.say(T("Voce attiva.")); H.render(); },
+    'ref-big': () => { setBig(!ui.big); H.render(); },
+    'ref-flic-panel': () => { ui.flicOpen = !ui.flicOpen; H.render(); },
+    'ref-flic-learn': d => window.Flic.learn(Number(d.b), d.slot, () => H.toast(T("Pulsante abbinato."), 'ok')),
+    'ref-flic-wizard': d => {
+      const slot = d.slot || 'press', r = cur();
+      const name = b => (r && r.nomi ? teamLabel(r, window.Flic.cfg.swap ? 1 - b : b) : T("squadra {0}", [b + 1]));
+      ui.wizard = 0;
+      window.Flic.learn(0, slot, () => {
+        ui.wizard = 1;
+        window.Voce && window.Voce.say(T("Ora il pulsante di {0}", [name(1)]), true);
+        window.Flic.learn(1, slot, () => { ui.wizard = null; H.toast(T("Pulsanti abbinati: si gioca!"), 'ok'); window.Voce && window.Voce.say(T("Pulsanti abbinati."), true); });
+      });
+    },
+    'ref-flic-cancel': () => { ui.wizard = null; window.Flic.cancelLearn(); },
+    'ref-flic-clear': d => window.Flic.clearKey(Number(d.b), d.slot),
+    'ref-flic-swap': () => window.Flic.set('swap', !window.Flic.cfg.swap),
+    'ref-flic-sim': () => window.Flic.set('sim', !window.Flic.cfg.sim),
+    'ref-ponte-off': () => window.Flic.disconnect(),
+    'ref-am-del': d => {
+      if (!confirm(T("Eliminare questa partita amichevole?"))) return;
+      window.Cloud.deleteAmichevole(d.id).then(() => H.toast(T("Partita eliminata."), 'ok')).catch(e => H.toast(e.code || e.message, 'err'));
     },
     'ref-retire': () => {
       const r = cur(); if (!r) return;
@@ -278,17 +493,35 @@
       if (!confirm(T("Iniziare una nuova partita? Quella attuale verrà cancellata da questo dispositivo."))) return;
       ui.ref = { libero: true, cfg: null, nomi: null, ev: [] };
       try { localStorage.removeItem(LS); } catch (e) { /* ignora */ }
-      H.render();
+      if (location.hash !== '#/referto/libero') location.hash = '#/referto/libero'; else H.render();
     }
   };
   const forms = {
     'ref-libero': (v, f) => {
       const doppio = v.doppio === '1';
-      const nomi = [[v.a0, v.a1], [v.b0, v.b1]].map(x => (doppio ? x : x.slice(0, 1)).map(s => (s || '').trim()));
+      const nomi = [[v.a0, v.a1], [v.b0, v.b1]].map(x => (doppio ? x : x.slice(0, 1)).map(s => (s || '').trim().replace(/\s+/g, ' ')));
       if (nomi.some(x => x.some(s => !s))) return H.formError(f, doppio ? T("Scrivi i nomi dei 4 giocatori.") : T("Scrivi i nomi dei 2 giocatori."));
+      // soci riconosciuti dal nome scelto nell'elenco ('' = ospite)
+      const ids = nomi.map(x => x.map(playerId));
+      const all = ids.flat().filter(Boolean);
+      if (new Set(all).size !== all.length) return H.formError(f, T("Lo stesso giocatore compare due volte."));
       const g = Number(v.giochi) || 1, p = Number(v.punti) || 11, dec = Number(v.decisivo) || p;
-      ui.ref = { libero: true, cfg: { sistema: v.sistema === 'rally' ? 'rally' : 'sideout', doppio, giochi: g, punti: Array.from({ length: g }, (_, i) => (i === g - 1 && g > 1 ? dec : p)), cc: readCc(v) }, nomi, colori: [v.c0, v.c1], ev: [] };
+      const r = { libero: true, cfg: { sistema: v.sistema === 'rally' ? 'rally' : 'sideout', doppio, giochi: g, punti: Array.from({ length: g }, (_, i) => (i === g - 1 && g > 1 ? dec : p)), cc: readCc(v) }, nomi, ids, colori: [v.c0, v.c1], ev: [] };
+      if (v.salva && canSave()) {
+        const me = window.Store.current();
+        r.amico = window.Store.uid('am'); r.mine = true; r.by = me.id;
+        const data = { by: me.id, vis: [...new Set([me.id, ...all])], data: new Date().toLocaleDateString('sv'), cfg: r.cfg, nomi0: nomi[0], nomi1: nomi[1], ids0: ids[0], ids1: ids[1],
+          colori: r.colori, ev: [], stato: 'live', sintesi: sintesi(r, Score.replay(r.cfg, [])) };
+        window.Cloud.saveAmichevole(r.amico, data).catch(e => H.toast(T("Partita non salvata: {0}", [e.code || e.message]), 'err'));
+      }
+      ui.ref = r;
       persist(); H.render();
+    },
+    'ref-ponte': v => {
+      const url = String(v.ws || '').trim() || 'ws://localhost:8765';
+      if (!/^wss?:\/\/\S+$/.test(url)) return H.toast(T("Indirizzo del ponte non valido (es. ws://localhost:8765)."), 'err');
+      window.Flic.set('ws', url);
+      window.Flic.connect();
     },
     'ref-start': v => {
       const r = cur(); if (!r) return;
@@ -341,6 +574,27 @@
           <button class="btn small danger" data-action="ref-discard" data-id="${r.id}">${T("Scarta")}</button></span></div>`; }).join('')}</section>`;
   }
 
+  // ---------- partite amichevoli nel profilo ----------
+  function amichevoliBlock(uid) {
+    const list = (H.S().amichevoli || []).filter(a => (a.vis || []).includes(uid)).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+    const fmt = d => (d ? d.split('-').reverse().join('/') : '');
+    const rows = list.map(a => {
+      const s = a.sintesi || {}, nomi = [a.nomi0 || [], a.nomi1 || []];
+      const games = (s.games || []).filter((_, i) => s.phase === 'end' || s.phase === 'gameover' || i < s.g);
+      const live = a.stato !== 'finito';
+      const score = games.length ? games.join(' · ') : '';
+      const cur = live && s.cur ? `${score ? ' · ' : ''}${s.cur[0]}-${s.cur[1]}` : '';
+      const team = i => `<span class="${s.winner === i ? 'win' : ''}">${H.esc(nomi[i].join(' / '))}</span>`;
+      return `<li class="am-row"><span class="muted small">${fmt(a.data)}</span> ${team(0)} <strong>${score}${cur || (!score ? '0-0' : '')}</strong> ${team(1)}
+        ${live ? `<span class="badge live">${T("in corso")}</span>` : ''}
+        <span class="actions"><a class="btn small" href="#/referto/amichevole/${encodeURIComponent(a.id)}">${T("Apri")}</a>${a.by === uid ? `<button class="btn small danger" data-action="ref-am-del" data-id="${H.esc(a.id)}" aria-label="${T("Elimina")}">${H.icon('trash')}</button>` : ''}</span></li>`;
+    }).join('');
+    return `<section class="card">
+      <h2>${H.icon('ball-tennis')} ${T("Le mie partite amichevoli")}</h2>
+      ${rows ? `<ul class="plain am-list">${rows}</ul>` : `<p class="muted">${T("Nessuna partita amichevole salvata.")}</p>`}
+      <div class="actions"><a class="btn primary" href="#/referto/libero">${H.icon('plus')} ${T("Nuova partita amichevole")}</a></div></section>`;
+  }
+
   // ---------- PDF ----------
   async function pdf(r) {
     if (!r) return;
@@ -385,8 +639,15 @@
   }
 
   window.Referto = {
-    init: helpers => { H = helpers; },
-    view, close, actions, forms, liveChip, matchLink, pendingBlock, refId, ccFields, readCc,
+    init: helpers => {
+      H = helpers;
+      // abbinamenti e stato del ponte: si aggiorna la schermata (non mentre si scrive l'indirizzo)
+      if (window.Flic) window.Flic.onChange(() => {
+        const el = document.activeElement;
+        if (/^#\/referto/.test(location.hash) && !(el && el.name === 'ws')) H.render();
+      });
+    },
+    view, close, actions, forms, liveChip, matchLink, pendingBlock, refId, ccFields, readCc, amichevoliBlock, onFlic: (t, g) => onFlic(t, g),
     get cur() { return ui.ref; }
   };
 })();

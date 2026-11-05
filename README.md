@@ -77,6 +77,18 @@ icona del browser, icona per la schermata Home del telefono (`manifest.webmanife
   decise dall'admin), medagliere 🥇🥈🥉 automatico sui podi, 🏆 trofei per punti e 🏓 racchette per tornei giocati
   (livelli Bronzo → Diamante, soglie decise dall'admin).
 - **Spazio editoriale in home**: due articoli “In evidenza” con foto (ridotta e salvata nel database; senza foto una palla da pickleball), titolo, testo e link facoltativo, gestiti in Amministrazione.
+- **Scoresheet con pulsanti Flic e voce** (gare dei tornei e partite amichevoli): il punteggio si tiene toccando lo schermo
+  oppure con **due pulsanti Flic**, uno per squadra. 1 pressione = la squadra vince l'azione (punto o cambio palla; a inizio game
+  fa partire il game con quella squadra al servizio), 2 pressioni rapide = annulla l'ultima azione (ripetendo se ne annullano di più),
+  pressione lunga = azzera la partita (si conferma con una seconda pressione lunga entro 5 secondi; subito dopo 2 pressioni la ripristinano).
+  Collegamento: su telefono, tablet e PC il Flic si abbina come **tastiera Bluetooth** e nello scoresheet si usa *Pulsanti Flic e voce →
+  Abbina i pulsanti*; su PC anche con il programma ufficiale Flic e il ponte `flic-ponte/ponte_flic.py` (istruzioni in `flic-ponte/LEGGIMI.md`).
+  **Lettura vocale** dopo ogni azione: punti di chi serve, punti di chi riceve, battitore (1 o 2, nel doppio classico) e lato del servizio,
+  es. "9-7-2 sinistra"; avvisa anche cambio campo, fine game e fine partita. **Tabellone** a schermo intero; lo schermo resta acceso.
+  Per le prove senza pulsanti: simulatore sullo schermo, tasti `1` e `2` della tastiera, `python ponte_flic.py --simula`.
+- **Partita amichevole** (Tornei → Partita amichevole, o dal profilo): soci scelti dall'elenco (o ospiti scritti a mano); con l'accesso
+  e l'email confermata si salva nel database (raccolta `amichevoli`) e compare in *Le mie partite amichevoli* nel profilo di chi ha giocato.
+  Non assegna punti di classifica.
 - **Corsi e lezioni**: creazione, promozione in home (“in evidenza”), iscrizione online con posti limitati.
 - **26 temi grafici** a scelta di ogni utente (pulsante 🎨, salvato nel profilo): colori, caratteri e decorazioni —
   Moderno, Notte, Quattro Mori, American Diner, College USA, Funny, Tropicale, Neon Arcade, Pastello, Tennis Club Vintage,
@@ -98,4 +110,10 @@ js/firebase-config.js  configurazione del progetto e amministratori principali
 firestore.rules   regole di sicurezza del database
 js/demo.js        dati di esempio
 js/app.js         interfaccia
+js/score.js       motore dello scoresheet (chiamata e lato del servizio)
+js/referto.js     scoresheet: tornei, partite amichevoli, pulsanti Flic, voce, tabellone
+js/flic.js        pulsanti Flic: gesti (click, doppio, lunga) da tastiera Bluetooth, ponte sul PC o simulatore
+js/voce.js        lettura vocale del punteggio
+flic-ponte/       ponte Python tra il programma Flic per PC e lo scoresheet (non pubblicato)
+tests/            test: node --test tests/*.test.js (non pubblicati)
 ```
