@@ -705,6 +705,8 @@ body.sb-fullscreen #app { max-width: none; padding-top: 8px; }
 .flic-row p { margin: 4px 0; }
 .flic-row .chip { display: inline-flex; gap: 6px; align-items: center; margin: 2px 4px 2px 0; }
 .flic-ponte { align-items: flex-end; margin-top: 10px; }
+.voce-row { margin: 6px 0; }
+.voce-row input[type=range] { width: 100%; accent-color: var(--primary); }
 .am-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
 .am-list li:first-child { border-top: 0; }
 .am-list .win { font-weight: 700; }

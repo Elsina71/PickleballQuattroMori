@@ -388,6 +388,33 @@
       <p class="muted small">${T("Simulatore: tocca = vince l’azione · tocca 2 volte = annulla · tieni premuto = azzera")}</p></div>`;
   }
 
+  // scelta della voce: stile (donna/uomo, calda/squillante), voce del dispositivo, tono e velocità
+  function voiceControls(V) {
+    const P = V.pref, vs = V.voices(), k = V.setup();
+    const st = V.STILI.find(x => x.id === P.stile) || V.STILI[1];
+    const gl = g => (g === 'F' ? T("donna") : g === 'M' ? T("uomo") : T("?"));
+    const note = !vs.length ? T("Il dispositivo non ha voci italiane installate: si usa la voce predefinita.")
+      : !k.sameGender && !P.voce ? (st.g === 'M' ? T("Su questo dispositivo non c’è una voce italiana maschile: la simulo abbassando il tono.") : T("Su questo dispositivo non c’è una voce italiana femminile: la simulo alzando il tono."))
+      : '';
+    return `<div class="row voce-row">
+        <label>${T("Stile della voce")}<select data-voce="stile">${V.STILI.map(x => `<option value="${x.id}" ${x.id === st.id ? 'selected' : ''}>${T(x.label)}</option>`).join('')}</select></label>
+        <label>${T("Voce del dispositivo")}<select data-voce="voce"><option value="">${T("Automatica (secondo lo stile)")}</option>${vs.map(x => `<option value="${H.esc(x.uri)}" ${x.uri === P.voce ? 'selected' : ''}>${H.esc(x.name)} (${gl(x.g)})</option>`).join('')}</select></label></div>
+      <div class="row voce-row">
+        <label>${T("Tono: calda ↔ squillante")}<input type="range" data-voce="tono" min="-4" max="4" step="1" value="${Number(P.tono) || 0}"></label>
+        <label>${T("Velocità: lenta ↔ rapida")}<input type="range" data-voce="vel" min="0.7" max="1.4" step="0.05" value="${Number(P.vel) || 1}"></label></div>
+      ${note ? `<p class="muted small">${note}</p>` : ''}`;
+  }
+  // modifiche ai comandi della voce: si salvano e si fa sentire subito la prova
+  document.addEventListener('change', e => {
+    const el = e.target.closest && e.target.closest('[data-voce]');
+    if (!el || !window.Voce) return;
+    const k = el.dataset.voce;
+    window.Voce.setPref(k, el.type === 'range' ? Number(el.value) : el.value);
+    if (k === 'stile') window.Voce.setPref('voce', '');
+    window.Voce.say(T("nove, sette, due, sinistra."), true);
+    if (H) H.render();
+  });
+
   // impostazioni dei pulsanti Flic e della voce
   function flicPanel(r) {
     const F = window.Flic, V = window.Voce;
@@ -420,7 +447,8 @@
         ${wiz}
         <h3>${H.icon('volume')} ${T("Voce")}</h3>
         <p>${V && V.supported() ? `<button class="btn small ${V.on ? 'primary' : ''}" data-action="ref-voce">${V.on ? T("Voce attiva: spegni") : T("Attiva la voce")}</button>
-          <button class="btn small" data-action="ref-say">${T("Prova")}</button>` : `<span class="muted">${T("Questo browser non ha la sintesi vocale.")}</span>`}</p>
+          <button class="btn small" data-action="ref-voce-prova">${T("Prova")}</button>` : `<span class="muted">${T("Questo browser non ha la sintesi vocale.")}</span>`}</p>
+        ${V && V.supported() ? voiceControls(V) : ''}
         <p class="muted small">${T("Dopo ogni azione: punti di chi serve, punti di chi riceve, battitore (1 o 2) e lato del servizio, es. “9-7-2 sinistra”. Avvisa anche cambio campo, fine game e fine partita.")}</p>
         <h3>${H.icon('list-details')} ${T("Comandi e dettagli")}</h3>
         <p class="muted small">${T("1 pressione = la squadra vince l’azione (punto o cambio palla) · 2 pressioni rapide = annulla l’ultima azione · pressione lunga = azzera la partita (si conferma con una seconda pressione lunga).")}</p>
@@ -449,6 +477,7 @@
     'ref-reset-ok': () => doReset(),
     'ref-reset-no': () => { ui.reset = null; clearTimeout(ui.resetTimer); H.render(); },
     'ref-say': () => { const r = cur(); if (!r || !r.cfg || !window.Voce) return; const st = Score.replay(r.cfg, r.ev); window.Voce.say(st.phase === 'play' ? window.Voce.callText(st.cur) : window.Voce.announce(null, st, r.nomi), true); },
+    'ref-voce-prova': () => window.Voce.say(T("nove, sette, due, sinistra."), true),
     'ref-voce': () => { window.Voce.setOn(!window.Voce.on); if (window.Voce.on) window.Voce.say(T("Voce attiva.")); H.render(); },
     'ref-big': () => { setBig(!ui.big); H.render(); },
     'ref-flic-panel': () => { ui.flicOpen = !ui.flicOpen; H.render(); },
@@ -641,6 +670,8 @@
   window.Referto = {
     init: helpers => {
       H = helpers;
+      // l'elenco delle voci del dispositivo arriva in ritardo: si aggiorna il pannello
+      if (window.Voce) window.Voce.onVoices(() => { if (/^#\/referto/.test(location.hash) && ui.flicOpen) H.render(); });
       // abbinamenti e stato del ponte: si aggiorna la schermata (non mentre si scrive l'indirizzo)
       if (window.Flic) window.Flic.onChange(() => {
         const el = document.activeElement;
