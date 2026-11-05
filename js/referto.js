@@ -43,7 +43,7 @@
     return us.map(u => (seen[u.label] > 1 ? { id: u.id, label: `${u.label} (${(n[u.label] = (n[u.label] || 0) + 1)})` } : u)).sort((a, b) => a.label.localeCompare(b.label));
   }
   const playerId = name => { const p = players().find(x => x.label.toLowerCase() === String(name).toLowerCase()); return p ? p.id : ''; };
-  const canSave = () => !!(window.Cloud && window.Cloud.user && window.Cloud.verified && window.Store.current() && !window.Store.current().pending && !window.Cloud.scorer);
+  const canSave = () => !!(window.Cloud && window.Cloud.user && window.Cloud.verified && Store.current() && !Store.current().pending && !window.Cloud.scorer);
   const refId = (tid, key) => `${tid}__${String(key).replace(/\//g, '_')}`;
   const sistemaLabel = c => (c.sistema === 'rally' ? T("Rally scoring") : T("Punteggio classico"));
 
@@ -75,7 +75,7 @@
         window.Cloud.getAmichevole(id).then(d => {
           if (ui.ref !== r) return;
           if (!d) { r.missing = true; r.loading = false; H.refresh(); return; }
-          const me = window.Store.current();
+          const me = Store.current();
           Object.assign(r, { cfg: d.cfg, nomi: [d.nomi0 || [], d.nomi1 || []], ids: [d.ids0 || [], d.ids1 || []], colori: d.colori || null, ev: d.ev || [],
             by: d.by, data: d.data || '', readonly: !(me && (me.id === d.by || me.role === 'admin')), loading: false });
           H.refresh();
@@ -508,8 +508,8 @@
       const g = Number(v.giochi) || 1, p = Number(v.punti) || 11, dec = Number(v.decisivo) || p;
       const r = { libero: true, cfg: { sistema: v.sistema === 'rally' ? 'rally' : 'sideout', doppio, giochi: g, punti: Array.from({ length: g }, (_, i) => (i === g - 1 && g > 1 ? dec : p)), cc: readCc(v) }, nomi, ids, colori: [v.c0, v.c1], ev: [] };
       if (v.salva && canSave()) {
-        const me = window.Store.current();
-        r.amico = window.Store.uid('am'); r.mine = true; r.by = me.id;
+        const me = Store.current();
+        r.amico = Store.uid('am'); r.mine = true; r.by = me.id;
         const data = { by: me.id, vis: [...new Set([me.id, ...all])], data: new Date().toLocaleDateString('sv'), cfg: r.cfg, nomi0: nomi[0], nomi1: nomi[1], ids0: ids[0], ids1: ids[1],
           colori: r.colori, ev: [], stato: 'live', sintesi: sintesi(r, Score.replay(r.cfg, [])) };
         window.Cloud.saveAmichevole(r.amico, data).catch(e => H.toast(T("Partita non salvata: {0}", [e.code || e.message]), 'err'));
