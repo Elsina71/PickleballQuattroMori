@@ -742,3 +742,4 @@ label, legend { font-size: .92rem; }
 .sb-flic-box > summary { cursor: pointer; font-size: 1.05rem; list-style: revert; }
 .sb-flic-box > .card.sb-flic { border: 0 !important; box-shadow: none; padding: 0; margin: 10px 0 0; background: none; }
 .sb-flic-box > .card.sb-flic > h3:first-child { display: none; }
+.sb-voce-box { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 4px; }
