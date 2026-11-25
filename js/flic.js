@@ -50,13 +50,17 @@
 
   // ---------- impostazioni (su questo dispositivo) ----------
   // keys[i] = { press: codice del tasto (giù/su), click, double, hold: tasti già "pronti" (facoltativi) }
-  const def = () => ({ keys: [{ press: 'Digit1' }, { press: 'Digit2' }], ws: 'ws://localhost:8765', bridge: ['', ''], swap: false, sim: false, ponte: false });
+  // comuni = tasti uguali per i due pulsanti (es. 3 annulla, 5 azzera, se nell'app Flic si è dato lo stesso tasto a entrambi)
+  const def = () => ({ keys: [{ press: 'Digit1' }, { press: 'Digit2' }], ws: 'ws://localhost:8765', bridge: ['', ''], swap: false, sim: false, ponte: false, comuni: { double: '', hold: '' } });
   let cfg = def();
   try { cfg = Object.assign(def(), JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { cfg = def(); }
+  cfg.comuni = Object.assign({ double: '', hold: '' }, cfg.comuni || {});
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) { /* ignora */ } };
 
   let handler = null;        // (squadra 0/1, gesto) => void
   let learning = null;       // { team, slot, cb }
+  let pairing = null;        // abbinamento guidato unico: { step, codes, onStep, onDone }
+  let quietUntil = 0;        // subito dopo l'abbinamento si ignorano i tasti (es. il secondo tocco del doppio clic)
   const listeners = new Set();
   const changed = () => listeners.forEach(f => { try { f(); } catch (e) { /* ignora */ } });
 
@@ -69,16 +73,43 @@
 
   // ---------- tastiera (Flic come tastiera Bluetooth) ----------
   const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  // il tasto 1 della riga dei numeri e quello del tastierino valgono uguale
+  const norm = c => String(c || '').replace(/^Numpad(\d)$/, 'Digit$1');
+  const same = (a, b) => !!a && !!b && norm(a) === norm(b);
   function keyMatch(code) {
     for (let b = 0; b < 2; b++) {
       const k = cfg.keys[b] || {};
-      if (k.press === code) return { b, slot: 'press' };
-      for (const g of ['click', 'double', 'hold']) if (k[g] && k[g] === code) return { b, slot: g };
+      if (same(k.press, code)) return { b, slot: 'press' };
+      for (const g of ['click', 'double', 'hold']) if (same(k[g], code)) return { b, slot: g };
     }
+    for (const g of ['double', 'hold']) if (same(cfg.comuni[g], code)) return { b: 0, slot: g, common: true };
     return null;
+  }
+  // abbinamento guidato: 1) pulsante squadra 1, 2) pulsante squadra 2, 3) doppio clic, 4) pressione lunga.
+  // Se al passo 3 arriva di nuovo il tasto di un pulsante, il Flic manda sempre lo stesso tasto: i gesti li riconosce l'app.
+  function pairKey(code) {
+    const P = pairing, c = P.codes;
+    const done = how => { pairing = null; quietUntil = Date.now() + 1000; save(); changed(); P.onDone(how); };
+    if (P.step === 0) { c[0] = code; P.step = 1; P.onStep(1); return; }
+    if (P.step === 1) { if (same(code, c[0])) { P.onStep(1, 'stesso'); return; } c[1] = code; P.step = 2; P.onStep(2); return; }
+    if (P.step === 2) {
+      if (same(code, c[0]) || same(code, c[1])) { cfg.keys = [{ press: c[0] }, { press: c[1] }]; cfg.comuni = { double: '', hold: '' }; done('tocchi'); return; }
+      c[2] = code; P.step = 3; P.onStep(3); return;
+    }
+    if (P.step === 3) {
+      const hold = same(code, c[0]) || same(code, c[1]) || same(code, c[2]) ? '' : code;
+      cfg.keys = [{ click: c[0] }, { click: c[1] }]; cfg.comuni = { double: c[2], hold };
+      done(hold ? 'gesti' : 'senza-azzera');
+    }
   }
   document.addEventListener('keydown', e => {
     const code = e.code || e.key;
+    if (pairing) {
+      e.preventDefault();
+      if (code === 'Escape') { pairing = null; changed(); return; }
+      if (!e.repeat) pairKey(code);
+      return;
+    }
     if (learning && code === 'Escape') { learning = null; changed(); return; }
     if (learning && learning.slot !== 'bridge') {
       e.preventDefault();
@@ -86,18 +117,19 @@
       learning = null;
       // un tasto può avere un solo ruolo: lo si toglie dagli altri
       cfg.keys.forEach(k => Object.keys(k).forEach(s => { if (k[s] === code) delete k[s]; }));
+      Object.keys(cfg.comuni).forEach(s => { if (cfg.comuni[s] === code) cfg.comuni[s] = ''; });
       cfg.keys[team] = cfg.keys[team] || {};
       cfg.keys[team][slot] = code;
       save(); changed();
       if (cb) cb(code);
       return;
     }
-    if (!handler || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!handler || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || Date.now() < quietUntil) return;
     const m = keyMatch(code);
     if (!m) return;
     e.preventDefault();
     if (m.slot === 'press') det.down(m.b);
-    else if (!e.repeat) fire(m.b, m.slot);
+    else if (!e.repeat) { if (m.common) { if (handler) handler(0, m.slot); } else fire(m.b, m.slot); }
   }, true);
   document.addEventListener('keyup', e => {
     if (!handler || typing(e.target)) return;
@@ -174,6 +206,10 @@
     get cfg() { return cfg; },
     get wsState() { return wsState; },
     get learning() { return learning; },
+    get pairing() { return pairing ? pairing.step : null; },
+    pairAll(onStep, onDone) { learning = null; pairing = { step: 0, codes: [], onStep: (n, err) => { changed(); if (onStep) onStep(n, err); }, onDone: how => { if (onDone) onDone(how); } }; changed(); },
+    cancelPair() { pairing = null; changed(); },
+    clearCommon(slot) { cfg.comuni[slot] = ''; save(); changed(); },
     // l'app indica chi riceve i gesti (null = nessuno: scoresheet chiuso)
     setHandler(fn) { handler = fn; if (!fn) det.reset(); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

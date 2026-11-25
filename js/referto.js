@@ -435,15 +435,21 @@
         <details class="small"><summary>${T("Tasti separati per i gesti (facoltativo)")}</summary><p>${extra}</p></details>
         <p class="small">${T("Ponte sul PC")}: <strong>${c.bridge[b] ? H.esc(c.bridge[b]) : '—'}</strong> ${F.wsState === 'collegato' ? learnBtn(b, 'bridge', T("Abbina dal ponte")) : ''}</p></div>`;
     };
-    const wiz = L && ['press', 'bridge'].includes(L.slot) && ui.wizard != null
+    const PSTEP = [T("1 · Premi una volta il pulsante della squadra {0}", [H.esc(teamLabel(r, team(0)))]), T("2 · Premi una volta il pulsante della squadra {0}", [H.esc(teamLabel(r, team(1)))]),
+      T("3 · Fai un doppio clic su uno dei due pulsanti (annulla)"), T("4 · Tieni premuto uno dei due pulsanti (azzera)")];
+    const wiz = F.pairing != null
+      ? `<div class="notice sb-banner flic-wiz">${H.icon('hand-click')} <span><strong>${PSTEP[F.pairing]}</strong></span>
+        <button class="btn small" data-action="ref-flic-pair-stop">${T("Annulla")}</button></div>`
+      : L && ['press', 'bridge'].includes(L.slot) && ui.wizard != null
       ? `<div class="notice sb-banner flic-wiz">${H.icon('hand-click')} <span><strong>${T("Premi il pulsante di {0}", [H.esc(teamLabel(r, team(L.team)))])}</strong> (${T("pulsante {0} di 2", [L.team + 1])})</span>
         <button class="btn small" data-action="ref-flic-cancel">${T("Annulla")}</button></div>`
-      : `<div class="actions wrap"><button class="btn primary" data-action="ref-flic-wizard">${H.icon('link')} ${T("Abbina i pulsanti")}</button>
+      : `<div class="actions wrap"><button class="btn primary" data-action="ref-flic-pair">${H.icon('link')} ${T("Abbina tutto (pulsanti e gesti)")}</button>
+        <button class="btn" data-action="ref-flic-wizard">${T("Abbina solo i pulsanti")}</button>
         ${F.wsState === 'collegato' ? `<button class="btn" data-action="ref-flic-wizard" data-slot="bridge">${H.icon('link')} ${T("Abbina dal ponte")}</button>` : ''}</div>`;
     return `<div class="actions sb-flic-head">${head}</div>
       <section class="card sb-flic">
         <h3>${H.icon('hand-click')} ${T("Pulsanti Flic")}</h3>
-        <p class="muted small">${T("Telefono o tablet (iPhone, Android) e PC: il Flic si abbina come tastiera Bluetooth nelle impostazioni Bluetooth del dispositivo; poi qui “Abbina i pulsanti” e si preme il pulsante di ogni squadra.")}</p>
+        <p class="muted small">${T("Telefono o tablet (iPhone, Android) e PC: il Flic si abbina come tastiera Bluetooth nelle impostazioni Bluetooth del dispositivo; poi qui “Abbina tutto” e si seguono i 4 passi: un tocco sul pulsante di ogni squadra, un doppio clic, una pressione lunga.")}</p>
         ${wiz}
         <h3>${H.icon('volume')} ${T("Voce")}</h3>
         <p>${V && V.supported() ? `<button class="btn small ${V.on ? 'primary' : ''}" data-action="ref-voce">${V.on ? T("Voce attiva: spegni") : T("Attiva la voce")}</button>
@@ -453,6 +459,8 @@
         <h3>${H.icon('list-details')} ${T("Comandi e dettagli")}</h3>
         <p class="muted small">${T("1 pressione = la squadra vince l’azione (punto o cambio palla) · 2 pressioni rapide = annulla l’ultima azione · pressione lunga = azzera la partita (si conferma con una seconda pressione lunga).")}</p>
         ${[0, 1].map(row).join('')}
+        <div class="flic-row"><p><strong>${T("Tasti comuni ai due pulsanti")}</strong></p>
+          <p class="small">${['double', 'hold'].map(g => `${{ double: T("annulla"), hold: T("azzera") }[g]}: <strong>${c.comuni && c.comuni[g] ? H.esc(F.keyLabel(c.comuni[g])) : '—'}</strong>${c.comuni && c.comuni[g] ? ` <button type="button" class="btn small" data-action="ref-flic-clear-common" data-slot="${g}">${T("Togli")}</button>` : ''}`).join(' · ')}</p></div>
         <div class="actions wrap"><button class="btn small" data-action="ref-flic-swap">${H.icon('arrows-exchange')} ${T("Inverti i pulsanti")}</button>
           <button class="btn small ${c.sim ? 'primary' : ''}" data-action="ref-flic-sim">${H.icon('device-gamepad-2')} ${c.sim ? T("Nascondi simulatore") : T("Mostra simulatore")}</button></div>
         <form data-form="ref-ponte" class="row flic-ponte"><label>${T("Ponte sul PC (programma Flic)")}<input name="ws" value="${H.esc(c.ws)}" placeholder="ws://localhost:8765"></label>
@@ -493,6 +501,24 @@
       });
     },
     'ref-flic-cancel': () => { ui.wizard = null; window.Flic.cancelLearn(); },
+    'ref-flic-pair': () => {
+      const r = cur(), F = window.Flic, V = window.Voce;
+      const name = b => (r && r.nomi ? teamLabel(r, F.cfg.swap ? 1 - b : b) : T("squadra {0}", [b + 1]));
+      const say = x => V && V.say(x, true);
+      ui.wizard = null;
+      F.pairAll((n, err) => {
+        if (err === 'stesso') { H.toast(T("Questo è il pulsante della prima squadra: premi quello dell’altra."), 'warn'); return; }
+        say([null, T("Ora il pulsante di {0}", [name(1)]), T("Ora un doppio clic."), T("Ora tieni premuto.")][n]);
+      }, how => {
+        H.toast({ gesti: T("Abbinamento completato: 1 tocco punto, doppio clic annulla, pressione lunga azzera."),
+          'senza-azzera': T("Pulsanti e doppio clic abbinati. La pressione lunga manda lo stesso tasto del clic: per azzerare usa il pulsante sullo schermo."),
+          tocchi: T("Il Flic manda sempre lo stesso tasto: i gesti li riconosce l’app (1 tocco, 2 tocchi, pressione lunga).") }[how], 'ok');
+        say(T("Pulsanti abbinati."));
+      });
+      say(T("Premi il pulsante di {0}", [name(0)]));
+    },
+    'ref-flic-pair-stop': () => window.Flic.cancelPair(),
+    'ref-flic-clear-common': d => window.Flic.clearCommon(d.slot),
     'ref-flic-clear': d => window.Flic.clearKey(Number(d.b), d.slot),
     'ref-flic-swap': () => window.Flic.set('swap', !window.Flic.cfg.swap),
     'ref-flic-sim': () => window.Flic.set('sim', !window.Flic.cfg.sim),
