@@ -416,13 +416,21 @@
   });
 
   // impostazioni dei pulsanti Flic e della voce
+  document.addEventListener('toggle', e => {
+    if (!e.target.matches || !e.target.matches('[data-flic-box]')) return;
+    if (ui.flicOpen === e.target.open) return;
+    ui.flicOpen = e.target.open;
+    if (H) H.render();
+  }, true);
   function flicPanel(r) {
     const F = window.Flic, V = window.Voce;
     if (!F) return '';
     const open = ui.flicOpen, c = F.cfg, L = F.learning;
-    const head = `<button class="btn ${open ? 'primary' : ''}" data-action="ref-flic-panel">${H.icon('hand-click')} ${T("Pulsanti Flic e voce")}</button>
-      <span class="muted small">${V && V.on ? T("voce attiva") : T("voce spenta")}${F.wsState === 'collegato' ? ' · ' + T("ponte collegato") : ''}</span>`;
-    if (!open) return `<div class="actions sb-flic-head">${head}</div>`;
+    // in fondo alla pagina, in una sezione che si apre e si chiude
+    const state = [F.net && F.net.live ? '🟢 ' + T("In ascolto") : '', V && V.on ? T("voce attiva") : T("voce spenta"), F.wsState === 'collegato' ? T("ponte collegato") : ''].filter(Boolean).join(' · ');
+    const box = inner => `<details class="card sb-flic-box" data-flic-box ${open ? 'open' : ''}>
+      <summary>${H.icon('hand-click')} <strong>Flic Setting</strong> <span class="muted small">${state}</span></summary>${inner}</details>`;
+    if (!open) return box('');
     const learnBtn = (b, slot, lbl) => L && L.team === b && L.slot === slot
       ? `<button class="btn small primary" data-action="ref-flic-cancel">${T("Premi ora il pulsante… (tocca per annullare)")}</button>`
       : `<button class="btn small" data-action="ref-flic-learn" data-b="${b}" data-slot="${slot}">${lbl}</button>`;
@@ -446,7 +454,7 @@
       : `<div class="actions wrap"><button class="btn primary" data-action="ref-flic-pair">${H.icon('link')} ${T("Abbina tutto (pulsanti e gesti)")}</button>
         <button class="btn" data-action="ref-flic-wizard">${T("Abbina solo i pulsanti")}</button>
         ${F.wsState === 'collegato' ? `<button class="btn" data-action="ref-flic-wizard" data-slot="bridge">${H.icon('link')} ${T("Abbina dal ponte")}</button>` : ''}</div>`;
-    return `<div class="actions sb-flic-head">${head}</div>
+    return box(`
       <section class="card sb-flic">
         <h3>${H.icon('hand-click')} ${T("Pulsanti Flic")}</h3>
         <p class="muted small">${T("Telefono o tablet (iPhone, Android) e PC: il Flic si abbina come tastiera Bluetooth nelle impostazioni Bluetooth del dispositivo; poi qui “Abbina tutto” e si seguono i 4 passi: un tocco sul pulsante di ogni squadra, un doppio clic, una pressione lunga.")}</p>
@@ -476,7 +484,7 @@
         <form data-form="ref-ponte" class="row flic-ponte"><label>${T("Ponte sul PC (programma Flic)")}<input name="ws" value="${H.esc(c.ws)}" placeholder="ws://localhost:8765"></label>
           <span class="actions">${F.wsState === 'off' ? `<button class="btn small">${T("Collega")}</button>` : `<button class="btn small" type="button" data-action="ref-ponte-off">${T("Scollega")}</button>`}
           <span class="muted small">${{ off: T("non collegato"), connessione: T("collegamento…"), collegato: T("collegato"), riconnessione: T("ponte non raggiungibile, riprovo…"), errore: T("indirizzo non valido") }[F.wsState] || ''}</span></span></form>
-      </section>`;
+      </section>`);
   }
   // collegamento via internet: il Flic resta nell'app Flic (niente tastiera Bluetooth, il telefono tiene la sua tastiera)
   function netPanel(r) {
