@@ -341,11 +341,28 @@ function dismiss(id) {
   deleteDoc(doc(db, 'notifiche', id)).catch(onError);
 }
 
+// Pulsanti Flic via internet: l'app Flic scrive un evento in flic/{codice}/ev a ogni gesto.
+// Si applicano solo gli eventi arrivati dopo l'apertura dello scoresheet; ognuno si cancella subito dopo.
+function watchFlic(code, onEvent) {
+  let ready = false;
+  return onSnapshot(collection(db, 'flic', code, 'ev'), { includeMetadataChanges: true }, snap => {
+    const apply = ready;
+    if (!snap.metadata.fromCache) ready = true;
+    snap.docChanges().forEach(ch => {
+      if (ch.type !== 'added' || ch.doc.metadata.hasPendingWrites) return;
+      if (apply) onEvent(String(ch.doc.data().g || ''));
+      deleteDoc(ch.doc.ref).catch(() => {});
+    });
+  }, onError);
+}
+
 async function resetPassword(email) {
   try { await sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw authError(e); }
 }
 
 window.Cloud = {
+  projectId: firebaseConfig.projectId,
+  watchFlic,
   get user() { return user; },
   get isAdmin() { return isAdmin; },
   get isTourAdmin() { return isTourAdmin; },
@@ -368,4 +385,5 @@ window.Cloud = {
   logout: () => signOut(auth),
   resetPassword
 };
+window.dispatchEvent(new Event('cloud-ready'));
 refresh();

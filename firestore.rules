@@ -119,6 +119,14 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/scorers/$(request.auth.uid))
         && get(/databases/$(database)/documents/scorers/$(request.auth.uid)).data.tid in ['', tid];
     }
+    // Pulsanti Flic via internet: l'app Flic (Internet Request) scrive un gesto; lo scoresheet lo legge e lo cancella.
+    // Il codice è segreto e lungo: lo conosce solo il dispositivo che tiene il punteggio.
+    match /flic/{code}/ev/{id} {
+      allow create: if code.size() >= 16 && code.size() <= 40
+        && request.resource.data.keys().hasOnly(['g'])
+        && request.resource.data.g in ['0c', '0d', '0h', '1c', '1d', '1h'];
+      allow read, delete: if code.size() >= 16 && code.size() <= 40;
+    }
     // Scoresheet delle gare (pubblici: punteggio in diretta). Li compilano admin, gestori tornei e account dei campi;
     // il risultato entra nel torneo solo quando chi gestisce il torneo lo conferma (stato "omologato").
     match /referti/{id} {
