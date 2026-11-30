@@ -158,7 +158,7 @@
     const edit = canEdit(r);
     const st = Score.replay(r.cfg, r.ev);
     if (window.Flic) window.Flic.setHandler(edit ? onFlic : null);
-    wake(edit);
+    wake(edit && st.phase !== 'end');
     const back = r.amico ? `<a href="#/profilo">${T("{0} Profilo", [H.icon('arrow-left')])}</a>` : r.libero ? `<a href="#/tornei">${T("{0} Tornei", [H.icon('arrow-left')])}</a>` : `<a href="#/tornei/${r.tid}">${T("{0} Torneo", [H.icon('arrow-left')])}</a>`;
     const head = `<div class="sb-head"><p>${back}</p>
       <h1 class="sb-title">${H.icon('clipboard-text')} ${r.libero ? T("Partita amichevole") : T("Scoresheet")}${r.amico ? ` <span class="badge ok">${T("salvata")}</span>` : ''}</h1>
@@ -236,7 +236,7 @@
         <p class="sb-games">${Array.from({ length: Score.needWins(r.cfg) }, (_, k) => `<span class="dot ${k < st.wins[i] ? 'on' : ''}"></span>`).join('')}</p>
         <p class="sb-score">${G.score[i]}</p>
         <ul class="plain sb-players">${players}</ul>
-        ${edit ? `<button class="btn primary big sb-win" data-action="ref-rally" data-w="${i}" ${G.needCC ? 'disabled' : ''}>${r.cfg.sistema === 'rally' ? T("Punto") : serving ? T("Punto") : T("Vince lo scambio")}</button>
+        ${edit && st.phase !== 'end' ? `<button class="btn primary big sb-win" data-action="ref-rally" data-w="${i}" ${G.needCC ? 'disabled' : ''}>${r.cfg.sistema === 'rally' ? T("Punto") : serving ? T("Punto") : T("Vince lo scambio")}</button>
           <button class="btn small" data-action="ref-to" data-t="${i}" ${G.toLeft[i] ? '' : 'disabled'}>${H.icon('clock-pause')} ${T("Timeout ({0})", [G.toLeft[i]])}</button>` : ''}
       </div>`;
     };
@@ -288,6 +288,7 @@
     const r = cur();
     if (!r || !canEdit(r)) return;
     const before = Score.replay(r.cfg, r.ev);
+    if (before.phase === 'end') return;   // partita finita: si può solo annullare
     [].concat(e).forEach(x => r.ev.push(x));
     ui.undoReset = null;
     if (!r.libero && r.stato === 'finito') r.stato = 'live';
@@ -301,7 +302,9 @@
     if (!window.Voce || !window.Voce.on) return;
     const after = Score.replay(r.cfg, r.ev);
     let txt = window.Voce.announce(before, after, r.nomi, kind);
-    if (kind === 'timeout') txt = T("Timeout {0}.", [window.Voce.teamText(r.nomi[r.ev[r.ev.length - 1][1]])]);
+    const last = r.ev[r.ev.length - 1] || '';
+    if (kind === 'timeout') txt = T("Timeout {0}.", [window.Voce.teamText(r.nomi[last[1]])]);
+    else if (kind !== 'undo' && last === 'C') txt = T("Campo cambiato.") + ' ' + window.Voce.callText(after.cur) + '.';
     window.Voce.say(txt);
   }
   function undo() {
