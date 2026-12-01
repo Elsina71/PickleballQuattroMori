@@ -631,6 +631,7 @@ const App = (() => {
     return `<form data-form="court" class="court-form"><input type="hidden" name="id" value="${c.id}">
       <div class="row"><label>Nome del campo<input name="nome" value="${esc(c.nome)}" required></label>
         <label class="check"><input type="checkbox" name="visibile" ${c.visibile ? 'checked' : ''}> Visibile e prenotabile</label></div>
+      <label>Indirizzo (facoltativo: compare nei meetup con il collegamento a Google Maps)<input name="indirizzo" maxlength="120" value="${esc(c.indirizzo || '')}" placeholder="Es. Via Turati 10, Cagliari"></label>
       <table class="hours"><thead><tr><th>Giorno</th><th>Aperto</th><th>Dalle</th><th>Alle</th></tr></thead><tbody>
       ${[1, 2, 3, 4, 5, 6, 7].map(dd => { const o = c.orari[dd]; return `<tr><td>${DAYS[dd]}</td>
         <td><input type="checkbox" name="aperto${dd}" ${o.aperto ? 'checked' : ''} aria-label="${DAYS[dd]} aperto"></td>
@@ -1786,6 +1787,9 @@ const App = (() => {
   const MU_STATI = { attesa: 'In attesa di conferma', si: 'Presenza confermata', no: 'Presenza non confermata' };
   const muTimes = () => { const out = []; for (let m = 6 * 60; m <= 23 * 60 + 30; m += 30) out.push(fromMin(m)); return out; };
   const muBookPrefix = mid => `mu_${mid}_`;
+  // indirizzi dei campi del meetup (senza doppioni) e collegamento a Google Maps
+  const muPlaces = m => [...new Set(m.campi.map(id => (S().courts.find(c => c.id === id) || {}).indirizzo).filter(Boolean))];
+  const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
   const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
   const muWhen = m => `${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}`;
   const muMine = m => { const u = me(); return u ? (m.iscr || []).find(x => x.uid === u.id) : null; };
@@ -1835,7 +1839,8 @@ const App = (() => {
       <ul class="facts">
         <li>${icon('calendar')} ${fmtDate(m.data, true)}</li>
         <li>${icon('clock')} ${m.inizio}–${m.fine}</li>
-        <li>${icon('map-pin')} ${m.campi.map(c => esc(courtName(c))).join(', ')}</li>
+        <li>${icon('layout-grid')} ${m.campi.map(c => esc(courtName(c))).join(', ')}</li>
+        ${muPlaces(m).map(a => `<li>${icon('map-pin')} <a href="${mapsUrl(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join('')}
       </ul>
       ${m.note ? `<p class="mu-note">${esc(m.note)}</p>` : ''}
       ${act ? `<div class="mu-act">${act}</div>` : ''}
@@ -1877,7 +1882,7 @@ const App = (() => {
     const courts = m.campi.map(c => {
       const who = list.filter(x => x.stato === 'si' && x.campo === c);
       return `<div class="card mu-court">
-        <h3>${icon('map-pin')} ${esc(courtName(c))} <span class="muted small">${who.length} giocatori</span></h3>
+        <h3>${icon('layout-grid')} ${esc(courtName(c))} <span class="muted small">${who.length} giocatori</span></h3>
         <label>Gruppo<input name="gr_${c}" maxlength="60" value="${esc(gr[c] || '')}" placeholder="Es. Livello 4–5, Gruppo A"></label>
         ${who.length ? `<ol>${who.map(x => `<li>${esc(userName(x.uid))} <span class="muted small">${lvName(x.livelloAdmin || x.livello)}</span></li>`).join('')}</ol>` : '<p class="muted small">Nessun giocatore assegnato a questo campo.</p>'}
       </div>`;
@@ -2912,7 +2917,7 @@ const App = (() => {
         if (o.aperto && o.chiude <= o.apre) return toast(`${DAYS[dd]}: l’orario di chiusura deve essere dopo l’apertura.`, 'err');
         orari[dd] = o;
       }
-      Object.assign(c, { nome: v.nome.trim() || c.nome, visibile: f.elements.visibile.checked, orari });
+      Object.assign(c, { nome: v.nome.trim() || c.nome, visibile: f.elements.visibile.checked, orari, indirizzo: String(v.indirizzo || '').trim().slice(0, 120) });
       save();
       toast('Campo salvato.', 'ok');
     },

@@ -16,7 +16,7 @@ const Store = (() => {
   function normCourt(c) {
     const orari = defaultOrari();
     Object.keys(c.orari || {}).forEach(d => { orari[d] = Object.assign(orari[d], c.orari[d]); });
-    return { id: c.id, nome: c.nome || 'Campo', visibile: c.visibile !== false, orari };
+    return { id: c.id, nome: c.nome || 'Campo', visibile: c.visibile !== false, orari, indirizzo: c.indirizzo || '' };
   }
 
   function empty() {
