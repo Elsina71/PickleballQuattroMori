@@ -1840,6 +1840,7 @@ const App = (() => {
     let act = '';
     if (!past) {
       if (!u) act = `<a class="btn primary" href="#/profilo">${icon('login-2')} Accedi per partecipare</a>`;
+      else if (!x && muFull(m)) act = `<p><span class="badge">Iscrizioni chiuse</span></p><p class="muted small">Tutti i campi di questo meetup sono al completo.</p>`;
       else if (!x) act = `<form data-form="mu-join" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
           <label>Il tuo livello${muLevelSelect('livello', (me() && me().livello) || muLastOwnLevel())}</label><button class="btn primary">${icon('hand-stop')} Partecipo</button></form>`;
       else act = `<p class="mu-state"><span class="badge ${x.stato === 'si' ? 'done' : x.stato === 'no' ? 'warn' : ''}">${x.stato === 'si' ? icon('check') + ' ' : ''}${MU_STATI[x.stato] || MU_STATI.attesa}</span>
@@ -1857,7 +1858,7 @@ const App = (() => {
       <ul class="facts">
         <li>${icon('calendar')} ${fmtDate(m.data, true)}</li>
         <li>${icon('clock')} ${m.inizio}–${m.fine}</li>
-        <li>${icon('layout-grid')} ${m.campi.map(c => esc(courtName(c))).join(', ')}</li>
+        <li>${icon('layout-grid')} ${m.campi.map(c => esc(courtName(c)) + (muClosed(m, c) && !muFull(m) ? ' (chiuso)' : '')).join(', ')}</li>
         <li>${icon('users')} ${MU_TIPO[m.tipo] || MU_TIPO.doppio}</li>
         ${muPlaces(m).map(a => `<li>${icon('map-pin')} <a href="${mapsUrl(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join('')}
       </ul>
@@ -1895,23 +1896,21 @@ const App = (() => {
           ${x.stato === 'si' ? (x.ok ? ` <span class="badge done mu-ok">${icon('circle-check')} CONFERMATO dal giocatore</span>` : ' <span class="badge">in attesa della sua conferma</span>') : ''}
           <button type="button" class="btn small danger mu-kick" data-action="mu-kick" data-id="${m.id}" data-user="${x.uid}">${icon('trash')} Rimuovi</button></p>
         <div class="mu-fields">
-          <label>Presenza<select name="st_${x.uid}">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Presenza<select name="st_${x.uid}" data-change="mu-redraw">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
-          <label>Campo<select name="cp_${x.uid}"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}</option>`).join('')}</select></label>
+          <label>Campo<select name="cp_${x.uid}" data-change="mu-redraw"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}${muClosed(m, c) ? ' (chiuso)' : ''}</option>`).join('')}</select></label>
         </div>
         <label class="check mu-pres"><input type="checkbox" name="pr_${x.uid}" value="1" ${x.presente ? 'checked' : ''}> Presente al meetup (conta per i punti; solo per i confermati)</label>
         ${altri.length ? `<label class="mu-move">Sposta su un altro meetup<select name="mv_${x.uid}"><option value="">— resta in questo meetup</option>
           ${altri.map(o => `<option value="${o.id}" ${(o.iscr || []).some(y => y.uid === x.uid) ? 'disabled' : ''}>${esc(fmtDate(o.data))} ${o.inizio}–${o.fine} · ${esc(o.titolo || 'Meetup')}${(o.iscr || []).some(y => y.uid === x.uid) ? ' (già iscritto)' : ''}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('');
-    const courts = m.campi.map(c => {
-      const who = list.filter(x => x.stato === 'si' && x.campo === c);
-      return `<div class="card mu-court">
-        <h3>${icon('layout-grid')} ${esc(courtName(c))} <span class="muted small">${who.length} giocatori</span></h3>
+    const courts = m.campi.map(c => `<div class="card mu-court${muClosed(m, c) ? ' mu-closed' : ''}">
+        <h3>${icon('layout-grid')} ${esc(courtName(c))} <span class="muted small" data-count="${c}"></span></h3>
+        <label class="check"><input type="checkbox" name="ch_${c}" value="1" ${muClosed(m, c) ? 'checked' : ''}> Campo chiuso (anche se non è pieno)</label>
         <label>Gruppo<input name="gr_${c}" maxlength="60" value="${esc(gr[c] || '')}" placeholder="Es. Livello 4–5, Gruppo A"></label>
-        ${who.length ? `<ol>${who.map(x => `<li>${x.ok ? `<span class="mu-okdot" title="Confermato dal giocatore">${icon('circle-check')}</span> ` : ''}${esc(userName(x.uid))} <span class="muted small">${lvName(x.livelloAdmin || x.livello)}</span></li>`).join('')}</ol>` : '<p class="muted small">Nessun giocatore assegnato a questo campo.</p>'}
-      </div>`;
-    }).join('');
+        <div class="mu-court-list" data-court="${c}"></div>
+      </div>`).join('');
     const free = list.filter(x => x.stato === 'si' && !x.campo);
     return `
       <p><a href="#/meetup">${icon('arrow-left')} Meetup</a></p>
@@ -1919,18 +1918,44 @@ const App = (() => {
       <p>${icon('calendar')} ${muWhen(m)} · ${m.campi.map(c => esc(courtName(c))).join(', ')}</p>
       <form data-form="mu-manage">
         <input type="hidden" name="id" value="${m.id}">
+        <h2>Distribuisci i giocatori sui campi</h2>
+        <p class="muted small">Tutti si iscrivono in un’unica lista: con i pulsanti metti ogni giocatore in un campo (vale come conferma) o lo sposti da un campo all’altro, poi premi «Salva». Puoi chiudere un campo quando vuoi, anche se non è pieno; quando tutti i campi sono chiusi il meetup non accetta più iscrizioni.</p>
+        <div class="card mu-court mu-pool"><h3>${icon('users')} Da sistemare <span class="muted small" data-count=""></span></h3><div class="mu-court-list" data-court=""></div></div>
+        <div class="grid">${courts}</div>
         <section class="card">
-          <h2>Iscritti (${list.length})</h2>
+          <h2>Dettaglio iscritti (${list.length})</h2>
           <p class="muted small">${cnt('si')} confermati · ${cnt('attesa')} in attesa · ${cnt('no')} non confermati${free.length ? ` · <strong>${free.length} confermati senza campo</strong>` : ''}</p>
           ${list.length ? `<div class="mu-list">${rows}</div>`
             : '<p class="muted">Ancora nessun iscritto.</p>'}
         </section>
-        <h2>Campi e gruppi</h2>
-        <div class="grid">${courts}</div>
         <p class="muted small">Il campo vale solo per chi è confermato. Chi viene confermato riceve l’avviso «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
         <p class="form-error" hidden></p>
         <div class="actions"><button class="btn primary big">${icon('device-floppy')} Salva</button></div>
       </form>`;
+  }
+  // campo chiuso dall'admin: non si mettono altri giocatori; tutti chiusi = meetup al completo
+  const muClosed = (m, c) => (m.chiusi || []).includes(c);
+  const muFull = m => m.campi.length > 0 && m.campi.every(c => muClosed(m, c));
+  // liste dei campi nella pagina di gestione, ricostruite da ciò che è scelto nel modulo (prima di salvare)
+  function muRedraw(f) {
+    const m = f && S().meetups.find(x => x.id === f.elements.id.value);
+    if (!m) return;
+    const val = n => (f.elements[n] ? f.elements[n].value : '');
+    f.querySelectorAll('.mu-court-list').forEach(box => {
+      const c = box.dataset.court;
+      const who = (m.iscr || []).filter(x => {
+        if (val('mv_' + x.uid)) return false;
+        const st = val('st_' + x.uid) || x.stato || 'attesa', cp = val('cp_' + x.uid);
+        return c ? st === 'si' && cp === c : st !== 'no' && !(st === 'si' && m.campi.includes(cp));
+      });
+      const btns = x => m.campi.filter(o => o !== c).map(o => `<button type="button" class="btn small" data-action="mu-assign" data-user="${x.uid}" data-to="${o}">${icon('arrow-right')} ${esc(courtName(o))}</button>`).join('')
+        + (c ? `<button type="button" class="btn small" data-action="mu-assign" data-user="${x.uid}" data-to="">Togli dal campo</button>` : '');
+      box.innerHTML = who.length ? `<ol>${who.map(x => `<li class="mu-pl"><span>${x.ok && c ? `<span class="mu-okdot" title="Confermato dal giocatore">${icon('circle-check')}</span> ` : ''}${esc(userName(x.uid))} <span class="muted small">${lvName(val('lv_' + x.uid) || x.livelloAdmin || x.livello)}${!c && (val('st_' + x.uid) || x.stato) === 'si' ? ' · confermato' : ''}</span></span>
+          <span class="actions tight">${btns(x)}</span></li>`).join('')}</ol>`
+        : `<p class="muted small">${c ? 'Nessun giocatore in questo campo.' : 'Tutti gli iscritti sono sistemati.'}</p>`;
+      const n = f.querySelector(`[data-count="${c}"]`);
+      if (n) n.textContent = `${who.length} giocatori`;
+    });
   }
 
   function meetupForm(m) {
@@ -2554,6 +2579,8 @@ const App = (() => {
     if (page === 'profilo' && u0 && !u0.pending && Store.ready) setTimeout(() => { loadCount(u0.id); loadActivity(u0.id); }, 0);
     if (Store.ready || page === 'profilo') html = verifyNotice() + html;
     $app.innerHTML = html;
+    const muForm = $app.querySelector('form[data-form=mu-manage]');
+    if (muForm) muRedraw(muForm);
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin(); });
     document.querySelectorAll('[data-scorer-only]').forEach(el => { el.hidden = !scorerNow(); });
@@ -2918,6 +2945,15 @@ const App = (() => {
       save();
       toast('Partita annullata.', 'ok');
     },
+    'mu-assign': d => {
+      const f = $app.querySelector('form[data-form=mu-manage]');
+      if (!f) return;
+      const st = f.elements['st_' + d.user], cp = f.elements['cp_' + d.user];
+      if (cp) cp.value = d.to || '';
+      if (st && d.to) st.value = 'si';   // messo in un campo = confermato
+      f.dataset.dirty = '1';
+      muRedraw(f);
+    },
     'mu-new': () => meetupForm(null),
     'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
     'mu-delete': d => {
@@ -3063,6 +3099,7 @@ const App = (() => {
   const changes = {
     'entry-kind': el => { const g = el.form.querySelector('.guest-fields'); if (g) g.hidden = el.value !== '__guest'; },
     'book-date': el => { if (el.value) { ui.date = el.value; render(); } },
+    'mu-redraw': el => { if (el.form) { el.form.dataset.dirty = '1'; muRedraw(el.form); } },
     'date-native': el => { const t = el.closest('.date-field').querySelector('input[data-date]'); if (t && el.value) t.value = itDate(el.value); },
     rank: el => { ui.rank[el.dataset.key] = el.value; render(); },
     'pool-type': el => {
@@ -3383,6 +3420,7 @@ const App = (() => {
       const m = S().meetups.find(x => x.id === v.id);
       if (!m || m.data < todayKey()) return toast('Questo meetup non è più disponibile.', 'err');
       if (muMine(m)) return;
+      if (muFull(m)) return toast('Le iscrizioni a questo meetup sono chiuse.', 'err');
       const livello = Math.min(5, Math.max(1, Number(v.livello) || 1));
       m.iscr.push({ mid: m.id, uid: u.id, livello, stato: 'attesa', at: Date.now() });
       save();
@@ -3427,6 +3465,7 @@ const App = (() => {
         } else if (st === 'no' && prima.stato !== 'no') avvisi.push([x.uid, `Per il meetup del ${muWhen(m)} la tua presenza non è stata confermata.`]);
       });
       m.gruppi = Object.fromEntries(m.campi.map(c => [c, String(v['gr_' + c] || '').trim().slice(0, 60)]).filter(([, g]) => g));
+      m.chiusi = m.campi.filter(c => v['ch_' + c]);
       spostati.forEach(([dest, nx]) => avvisi.push([nx.uid, nx.stato === 'si' ? muConfText(dest, nx) : `La tua iscrizione è stata spostata al meetup del ${muWhen(dest)}.`]));
       save();
       avvisi.forEach(([uid, text]) => window.Cloud.notify(uid, text, '#/meetup'));

@@ -300,7 +300,9 @@ function shapes(st) {
   (st.meetups || []).forEach(m => {
     const { id, iscr, ...rest } = m;
     // limite = ultimo momento (ms) in cui il giocatore può cancellare da solo la presenza (lo controlla anche il database)
-    d.meetups[id] = { json: JSON.stringify(rest), data: rest.data || '', limite: Number(rest.limite) || 0 };
+    // completo = tutti i campi chiusi dall'admin: il database non accetta altre iscrizioni
+    const completo = (rest.campi || []).length > 0 && (rest.campi || []).every(c => (rest.chiusi || []).includes(c));
+    d.meetups[id] = { json: JSON.stringify(rest), data: rest.data || '', limite: Number(rest.limite) || 0, completo };
     (iscr || []).forEach(x => {
       const doc = { mid: id, uid: x.uid, livello: Number(x.livello) || 1, stato: x.stato || 'attesa', at: x.at || 0 };
       if (x.livelloAdmin) doc.livelloAdmin = Number(x.livelloAdmin);

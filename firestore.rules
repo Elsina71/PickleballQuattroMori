@@ -129,7 +129,8 @@ service cloud.firestore {
         && data().stato == 'attesa'
         && data().livello in [1, 2, 3, 4, 5]
         && data().at is number
-        && exists(/databases/$(database)/documents/meetups/$(data().mid));
+        && exists(/databases/$(database)/documents/meetups/$(data().mid))
+        && get(/databases/$(database)/documents/meetups/$(data().mid)).data.get('completo', false) != true;
       allow update: if verified() && resource.data.uid == request.auth.uid && resource.data.stato == 'attesa'
         && data().diff(resource.data).affectedKeys().hasOnly(['livello'])
         && data().livello in [1, 2, 3, 4, 5];

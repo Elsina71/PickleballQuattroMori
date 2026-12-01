@@ -805,3 +805,9 @@ table.hours select { min-width: 5.6em; }
 .pm-props h4 { margin: .6em 0 .3em; }
 .pm-prop { display: flex; justify-content: space-between; align-items: center; gap: .5em; flex-wrap: wrap; padding: .35em 0; border-bottom: 1px solid var(--border); }
 .pm-sorry { color: var(--muted); font-style: italic; }
+
+/* Meetup: distribuzione dei giocatori sui campi */
+.mu-court-list ol { margin: 6px 0 0; padding-left: 1.2rem; }
+.mu-pl { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.mu-pool { margin-bottom: 12px; }
+.mu-court.mu-closed { opacity: .85; border-style: dashed; }
