@@ -146,11 +146,11 @@ service cloud.firestore {
 
     // Cerca partita: un socio apre una partita (giorno, ora, campo, quanti ne mancano, livelli, genere);
     // gli altri si propongono e chi l'ha aperta accetta o rifiuta. Le vedono solo i soci collegati.
-    // chi si cerca: uomini (M), donne (F), indifferente (X); singolare 1 giocatore, doppio da 1 a 3
+    // chi si cerca: uomini (M), donne (F), indifferente (X), in qualsiasi numero (da 1 a 30 in tutto)
     function validCerco(d) {
       return d.tipo in ['singolo', 'doppio'] && d.cerco is map && d.cerco.keys().hasOnly(['M', 'F', 'X'])
         && d.cerco.M is int && d.cerco.F is int && d.cerco.X is int && d.cerco.M >= 0 && d.cerco.F >= 0 && d.cerco.X >= 0
-        && d.mancano == d.cerco.M + d.cerco.F + d.cerco.X && d.mancano >= 1 && d.mancano <= (d.tipo == 'singolo' ? 1 : 3)
+        && d.mancano == d.cerco.M + d.cerco.F + d.cerco.X && d.mancano >= 1 && d.mancano <= 30
         && d.livelli is list && d.livelli.size() <= 5;
     }
     match /partite/{id} {

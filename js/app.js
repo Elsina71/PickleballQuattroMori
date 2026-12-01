@@ -2085,7 +2085,7 @@ const App = (() => {
   function partitaForm(p) {
     const v = p || { data: '', inizio: '18:00', fine: '19:30', campo: (S().courts.find(c => c.visibile) || {}).id, tipo: 'doppio', cerco: { M: 0, F: 0, X: 3 }, livelli: [], note: '' };
     const c0 = pmCerco(v), lock = p && (p.accettati || []).length ? 'disabled' : '';
-    const num = (name, val) => `<select name="${name}" ${lock}>${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === val ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const num = (name, val) => `<input type="number" name="${name}" min="0" max="30" step="1" inputmode="numeric" value="${val}" ${lock}>`;
     const opt = sel => muTimes().map(t => `<option ${t === sel ? 'selected' : ''}>${t}</option>`).join('');
     openDialog(`
       <form data-form="partita">
@@ -2100,7 +2100,7 @@ const App = (() => {
         <label>Si gioca<select name="tipo" ${lock}>${Object.entries(PM_TIPO).map(([k, l]) => `<option value="${k}" ${(v.tipo || 'doppio') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <fieldset class="mu-courts"><legend>Chi cerchi</legend>
           <div class="row"><label>Uomini${num('cM', c0.M)}</label><label>Donne${num('cF', c0.F)}</label><label>Indifferente${num('cX', c0.X)}</label></div>
-          <p class="muted small">Qualsiasi combinazione: es. 1 uomo e 2 donne. Singolare: 1 giocatore; doppio: fino a 3 (se hai già un compagno, cercane 2).</p>
+          <p class="muted small">Qualsiasi combinazione e qualsiasi numero (anche più di 4 in campo, a rotazione): es. 1 uomo e 2 donne, oppure 5 indifferente.</p>
         </fieldset>
         <fieldset class="mu-courts"><legend>Livello (nessuno spuntato = qualsiasi livello)</legend>
           ${Object.entries(Logic.LIVELLI).map(([k, l]) => `<label class="check"><input type="checkbox" name="livelli" value="${k}" ${(v.livelli || []).map(Number).includes(Number(k)) ? 'checked' : ''}> ${k} · ${l}</label>`).join('')}
@@ -3329,9 +3329,10 @@ const App = (() => {
       const data = { data: v.data, inizio: v.inizio, fine: v.fine, campo: v.campo, livelli, note: String(v.note || '').trim().slice(0, 300) };
       if (!p || !(p.accettati || []).length) {
         const tipo = PM_TIPO[v.tipo] ? v.tipo : 'doppio', cerco = { M: Number(v.cM) || 0, F: Number(v.cF) || 0, X: Number(v.cX) || 0 };
-        const tot = cerco.M + cerco.F + cerco.X, max = tipo === 'singolo' ? 1 : 3;
+        Object.keys(cerco).forEach(k => { cerco[k] = Math.max(0, Math.round(cerco[k])); });
+        const tot = cerco.M + cerco.F + cerco.X;
         if (tot < 1) return formError(f, 'Indica quanti giocatori cerchi (almeno 1).');
-        if (tot > max) return formError(f, tipo === 'singolo' ? 'Nel singolare cerchi 1 solo giocatore.' : 'Nel doppio puoi cercare al massimo 3 giocatori.');
+        if (tot > 30) return formError(f, 'Puoi cercare al massimo 30 giocatori.');
         Object.assign(data, { tipo, cerco, mancano: tot });
       }
       if (p) Object.assign(p, data);

@@ -460,7 +460,18 @@ async function myActivity(uid) {
     getDocs(query(collection(db, 'bookings'), where('soci', 'array-contains', uid)))
   ]);
   const pick = s => s.docs.map(d => d.data()).map(b => ({ id: b.gid, courtId: b.courtId, date: b.date, from: b.from, to: b.to, userId: b.userId, soci: b.soci || [], blocked: b.blocked || '' }));
-  return { own: pick(own), mate: pick(mate) };
+  const res = { own: pick(own), mate: pick(mate) };
+  // «Cerca partita»: nella prenotazione entrano solo i primi 3 compagni, ma i punti li prendono tutti gli accettati
+  try {
+    const pm = await getDocs(query(collection(db, 'partite'), where('accettati', 'array-contains', uid)));
+    const seen = new Set([...res.own, ...res.mate].map(b => b.id));
+    pm.docs.forEach(d => {
+      const p = d.data(), id = 'pm' + d.id;
+      if (p.stato !== 'prenotata' || seen.has(id)) return;
+      res.mate.push({ id, courtId: p.campo, date: p.data, from: p.inizio, to: p.fine, userId: p.by, soci: p.accettati || [], blocked: '' });
+    });
+  } catch (e) { console.error(e); }
+  return res;
 }
 
 async function login(email, password) {
