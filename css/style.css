@@ -815,3 +815,9 @@ table.hours select { min-width: 5.6em; }
 /* Voglio provare */
 .prova-form { max-width: 640px; }
 .prova-card.prova-contattata { opacity: .8; }
+
+/* Meetup: «Il tuo livello» e il pulsante sulla stessa riga, stessa altezza e allineati in basso */
+.mu-join { margin: 10px 0; }
+.mu-join > label { margin: 0; }
+.mu-join select, .mu-join .btn { height: 46px; min-height: 46px; box-sizing: border-box; }
+.mu-join .btn { flex: 0 0 auto; align-self: flex-end; display: inline-flex; align-items: center; justify-content: center; }
