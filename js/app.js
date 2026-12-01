@@ -1975,10 +1975,10 @@ const App = (() => {
   // posti ancora liberi, tolti gli accettati (prima nel posto del loro sesso, poi in quello «indifferente»)
   function pmSlots(p) {
     const r = pmCerco(p);
-    (p.accettati || []).forEach(uid => { const g = sexOf(uid); if (r[g] > 0) r[g]--; else if (r.X > 0) r.X--; });
+    // chi organizza può accettare anche un giocatore di sesso diverso da quello cercato: occupa comunque un posto
+    (p.accettati || []).forEach(uid => { const g = sexOf(uid); const k = r[g] > 0 ? g : r.X > 0 ? 'X' : r.M > 0 ? 'M' : r.F > 0 ? 'F' : null; if (k) r[k]--; });
     return r;
   }
-  const pmFits = (r, g) => r.X > 0 || (g && r[g] > 0);
   const pmCercoText = r => {
     const parts = [];
     if (r.M) parts.push(`${r.M} ${r.M === 1 ? 'uomo' : 'uomini'}`);
@@ -2018,19 +2018,19 @@ const App = (() => {
 
   function partitaCard(p) {
     const u = me(), mine = u && p.by === u.id, x = pmMine(p), left = pmLeft(p);
-    const slots = pmSlots(p), sexOk = !!u && pmFits(slots, u.sesso);
+    const slots = pmSlots(p);   // proporsi si può sempre, anche se il sesso non è quello cercato: decide chi organizza
     const lvlOk = !p.livelli || !p.livelli.length || (u && p.livelli.map(Number).includes(Number(u.livello)));
     const giocano = [p.by, ...(p.accettati || [])].map(id => esc(userName(id))).join(', ');
     const statoTxt = p.stato === 'prenotata' ? `<span class="badge done">${icon('circle-check')} Gara chiusa · campo prenotato</span>`
       : p.stato === 'pronta' ? '<span class="badge warn">Gara chiusa · campo da scegliere</span>'
-      : `<span class="badge live">Cercano ${pmCercoText(slots)}</span>`;
+      : `<span class="badge live">${mine ? `Cercano ancora ${pmCercoText(slots)}` : 'Cercano giocatori'}</span>`;
     let act = '';
     if (!pmPast(p)) {
       if (mine) {
         const prop = (p.risp || []).filter(y => y.stato !== 'si');
         act = `${p.stato === 'aperta' ? `<div class="pm-props"><h4>Proposte (${prop.length})</h4>
             ${prop.length ? prop.map(y => `<div class="pm-prop"><span>${esc(userName(y.uid))} <span class="muted small">${lvName((S().users.find(z => z.id === y.uid) || {}).livello)}</span>${y.stato === 'no' ? ' <span class="badge">rifiutato</span>' : ''}</span>
-              <span class="actions tight">${y.stato !== 'no' ? `<button class="btn small primary" data-action="pm-accept" data-id="${p.id}" data-user="${y.uid}" ${pmFits(slots, sexOf(y.uid)) ? '' : 'disabled title="Non c’è più un posto per questo giocatore"'}>${icon('check')} Accetta</button>
+              <span class="actions tight">${y.stato !== 'no' ? `<button class="btn small primary" data-action="pm-accept" data-id="${p.id}" data-user="${y.uid}" ${left ? '' : 'disabled'}>${icon('check')} Accetta</button>
                 <button class="btn small" data-action="pm-reject" data-id="${p.id}" data-user="${y.uid}">Rifiuta</button>` : ''}</span></div>`).join('') : '<p class="muted small">Ancora nessuna proposta.</p>'}
             ${(p.accettati || []).length ? `<p class="small">Accettati: ${(p.accettati || []).map(id => `${esc(userName(id))} <button class="link" data-action="pm-drop" data-id="${p.id}" data-user="${id}" aria-label="Togli">×</button>`).join(', ')}</p>` : ''}</div>
           <div class="actions"><button class="btn primary" data-action="pm-close" data-id="${p.id}" ${(p.accettati || []).length ? '' : 'disabled'}>${icon('lock')} Gara chiusa: si gioca</button>
@@ -2046,8 +2046,7 @@ const App = (() => {
           : closed ? `<p class="pm-sorry">Mi spiace, la gara ha già raggiunto il numero dei giocatori richiesti.</p>`
           : `<p><span class="badge">Partita non ancora confermata</span></p><button class="btn small" data-action="pm-withdraw" data-id="${p.id}">Ritira la proposta</button>`;
       } else if (p.stato === 'aperta') {
-        act = !sexOk ? `<p class="muted small">Questa partita cerca ${pmCercoText(slots)}: non c’è un posto adatto a te.</p>`
-          : `${!lvlOk ? `<p class="muted small">${icon('info-circle')} Il tuo livello ${u.livello ? `(${lvName(u.livello)})` : '(non indicato nel profilo)'} non è tra quelli richiesti: puoi proporti lo stesso, decide chi ha aperto la partita.</p>` : ''}
+        act = `${!lvlOk ? `<p class="muted small">${icon('info-circle')} Il tuo livello ${u.livello ? `(${lvName(u.livello)})` : '(non indicato nel profilo)'} non è tra quelli richiesti: puoi proporti lo stesso, decide chi ha aperto la partita.</p>` : ''}
             <button class="btn primary" data-action="pm-join" data-id="${p.id}">${icon('hand-stop')} Mi propongo</button>`;
       }
     }
@@ -2060,10 +2059,10 @@ const App = (() => {
         <li>${icon('layout-grid')} ${esc(courtName(p.campo))}</li>
         ${courtAddr(p.campo) ? `<li>${icon('map-pin')} <a href="${mapsUrl(courtAddr(p.campo))}" target="_blank" rel="noopener">${esc(courtAddr(p.campo))}</a></li>` : ''}
         <li>${icon('chart-bar')} ${pmLivelli(p)}</li>
-        <li>${icon('users')} ${PM_TIPO[p.tipo] || 'Doppio'} · si cercano ${pmCercoText(pmCerco(p))}</li>
+        <li>${icon('users')} ${PM_TIPO[p.tipo] || 'Doppio'}${mine ? ` · cerchi ${pmCercoText(pmCerco(p))}` : ''}</li>
       </ul>
       ${p.note ? `<p class="mu-note">${esc(p.note)}</p>` : ''}
-      <p class="small">Giocano: ${giocano}</p>
+      ${mine || (x && x.stato === 'si') ? `<p class="small">Giocano: ${giocano}</p>` : ''}
       ${act ? `<div class="mu-act">${act}</div>` : ''}
     </article>`;
   }
@@ -2885,7 +2884,7 @@ const App = (() => {
     },
     'pm-accept': d => {
       const p = S().partite.find(x => x.id === d.id), x = p && p.risp.find(y => y.uid === d.user);
-      if (!x || p.by !== me().id || p.stato !== 'aperta' || !pmFits(pmSlots(p), sexOf(x.uid))) return toast('Non c’è più un posto libero per questo giocatore.', 'err');
+      if (!x || p.by !== me().id || p.stato !== 'aperta' || !pmLeft(p)) return;
       x.stato = 'si';
       if (!p.accettati.includes(x.uid)) p.accettati.push(x.uid);
       window.Cloud.notify(x.uid, `Sei stato accettato nella partita del ${pmWhen(p)} nel campo ${courtName(p.campo)}. Ti avvisiamo quando la gara è chiusa e il campo prenotato.`, '#/partite');

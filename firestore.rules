@@ -172,9 +172,7 @@ service cloud.firestore {
       allow create: if verified() && data().uid == request.auth.uid && id == data().pid + '_' + request.auth.uid
         && data().keys().hasOnly(['pid', 'uid', 'owner', 'stato', 'at']) && data().stato == 'attesa' && data().owner != request.auth.uid
         && get(/databases/$(database)/documents/partite/$(data().pid)).data.by == data().owner
-        && get(/databases/$(database)/documents/partite/$(data().pid)).data.stato == 'aperta'
-        && (get(/databases/$(database)/documents/partite/$(data().pid)).data.cerco.X > 0
-          || get(/databases/$(database)/documents/partite/$(data().pid)).data.cerco.get(get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('sesso', ''), 0) > 0);
+        && get(/databases/$(database)/documents/partite/$(data().pid)).data.stato == 'aperta';
       allow update: if signedIn() && resource.data.owner == request.auth.uid
         && data().diff(resource.data).affectedKeys().hasOnly(['stato']) && data().stato in ['attesa', 'si', 'no'];
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.owner == request.auth.uid);
