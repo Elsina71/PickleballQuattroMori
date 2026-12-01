@@ -200,19 +200,48 @@ section { margin: 28px 0; }
 .section-head h2, .section-head h3 { margin: 0; }
 
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 16px; border-radius: var(--radius-btn); border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; text-decoration: none;
-  transition: filter .15s, transform .1s;
+  /* Pulsanti: una base comune; ogni tema sceglie la forma con i gettoni --btn-* (vedi temi.css, in fondo) */
+  --_bg: var(--btn2-bg, var(--surface-2)); --_ink: var(--text); --_bd: var(--btn2-border, color-mix(in srgb, var(--border) 70%, var(--text) 12%));
+  --_lip: var(--btn2-lip, color-mix(in srgb, var(--_bd) 80%, var(--text) 10%));
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: relative;
+  min-height: var(--btn-h, 44px); padding: 0 var(--btn-pad, 16px); border-radius: var(--btn-radius, var(--radius-btn));
+  border: var(--btn-border-w, 1px) solid var(--_bd); background: var(--_bg); color: var(--_ink);
+  font-family: var(--btn-font, inherit); font-weight: var(--btn-weight, 650); font-size: var(--btn-size, .92rem); line-height: 1.1;
+  letter-spacing: var(--btn-track, 0); text-transform: var(--btn-case, none); text-decoration: none; cursor: pointer; user-select: none;
+  clip-path: var(--btn-clip, none);
+  box-shadow: var(--btn-hard, 0 0 #0000), 0 var(--btn-lip-size, 0px) 0 var(--_lip);
+  transition: background-color .16s ease, color .16s ease, transform .12s ease, box-shadow .12s ease, border-color .16s ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.btn:hover { filter: brightness(.97); }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
-.btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
-.btn.small { padding: 5px 11px; font-size: .85rem; }
-.btn.big { padding: 12px 20px; font-size: 1rem; }
+.btn .ti { font-size: 1.15em; }
+.btn:hover:not(:disabled) { --_bg: color-mix(in srgb, var(--btn2-bg, var(--surface-2)) 86%, var(--text)); }
+.btn:active:not(:disabled) { transform: var(--btn-press, translateY(var(--btn-lip-size, 1px))); box-shadow: 0 0 #0000, 0 0 0 var(--_lip); }
+.btn:focus-visible { outline: 3px solid var(--ring, color-mix(in srgb, var(--primary) 45%, transparent)); outline-offset: var(--btn-ring-offset, 2px); }
+.btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.btn.primary { --_bg: var(--primary); --_ink: var(--primary-ink); --_bd: var(--btn-primary-border, var(--primary)); --_lip: var(--btn-lip, color-mix(in srgb, var(--_bg) 62%, #000)); }
+.btn.primary:hover:not(:disabled) { --_bg: color-mix(in srgb, var(--primary) 86%, #000); }
+.btn.danger { --_bg: var(--danger-soft); --_ink: var(--danger); --_bd: color-mix(in srgb, var(--danger) 35%, transparent); --_lip: color-mix(in srgb, var(--danger) 45%, transparent); }
+.btn.danger:hover:not(:disabled) { --_bg: color-mix(in srgb, var(--danger-soft) 80%, var(--danger)); }
+.btn.small { min-height: var(--btn-h-small, 36px); padding: 0 calc(var(--btn-pad, 16px) - 4px); font-size: .86rem; gap: 6px; }
+.btn.big { min-height: var(--btn-h-big, 50px); padding: 0 calc(var(--btn-pad, 16px) + 6px); font-size: 1rem; }
 .btn.wide { width: 100%; }
-.btn.icon { padding: 8px 10px; }
+.btn.icon { padding: 0; width: var(--btn-h, 44px); border-radius: var(--btn-icon-radius, 999px); }
+.btn.icon.small { width: var(--btn-h-small, 36px); }
+/* pulsanti chiari nell'hero (sopra il colore del tema) */
+.hero .actions { gap: 10px; }
+.hero .btn:not(.primary) { --_bg: color-mix(in srgb, var(--hero-ink, #fff) 14%, transparent); --_ink: var(--hero-ink, #fff); --_bd: color-mix(in srgb, var(--hero-ink, #fff) 45%, transparent); --_lip: transparent; }
+.hero .btn:not(.primary):hover:not(:disabled) { --_bg: color-mix(in srgb, var(--hero-ink, #fff) 24%, transparent); }
+.hero .btn.primary { --_bg: var(--accent); --_ink: var(--accent-ink); --_bd: var(--_bg); --_lip: color-mix(in srgb, var(--_bg) 60%, #000); }
+.hero .btn.primary:hover:not(:disabled) { filter: brightness(.93); }
+/* voce attiva del menu e piccoli segni: stessa forma dei pulsanti */
+.mainnav a { border-radius: var(--btn-radius, var(--radius-btn)); clip-path: var(--btn-clip, none); transition: background-color .16s ease, transform .12s ease; }
+.mainnav a:active { transform: scale(.96); }
+.badge, .chip { border-radius: var(--badge-radius, 999px); }
+/* campi dei moduli: stessa altezza dei pulsanti, angoli che seguono il tema */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select { min-height: var(--btn-h, 44px); border-radius: var(--field-radius, min(var(--btn-radius, 10px), 14px)); }
+textarea { border-radius: var(--field-radius, min(var(--btn-radius, 10px), 14px)); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--ring, color-mix(in srgb, var(--primary) 45%, transparent)); outline-offset: 1px; border-color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .btn, .mainnav a { transition: none; } .btn:active:not(:disabled), .mainnav a:active { transform: none; } }
 .link { background: none; border: 0; padding: 0; color: var(--primary); cursor: pointer; font-size: .85rem; text-decoration: underline; }
 .link.danger { color: var(--danger); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
@@ -254,9 +283,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: flex; flex-directio
 .hero > div:first-child { flex: 1; position: relative; z-index: 1; }
 .hero h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
 .hero .kicker { color: inherit; opacity: .8; }
-.hero .btn:not(.primary) { background: rgba(255, 255, 255, .12); color: inherit; border-color: rgba(255, 255, 255, .35); }
-.hero .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-[data-theme="semplice"] .hero .btn:not(.primary) { background: #fff; border-color: #111; }
+[data-theme="semplice"] .hero .btn:not(.primary) { --_bg: #fff; --_bd: #111; }
 .hero-ball {
   width: 150px; height: 150px; border-radius: 50%; flex: none; opacity: .95;
   background: radial-gradient(circle at 30% 30%, rgba(0,0,0,.35) 9px, transparent 10px), radial-gradient(circle at 70% 28%, rgba(0,0,0,.35) 9px, transparent 10px),

@@ -23,7 +23,7 @@
   --radius: 4px; --radius-btn: 3px; --font: "Lato", system-ui, sans-serif; --font-head: "Cinzel", system-ui, sans-serif; --head-weight: 700;
   color-scheme: light;
 }
-[data-theme="quattromori"] .topbar{border-bottom:4px solid #c8102e}[data-theme="quattromori"] .hero{border:2px solid #1b1b1b}[data-theme="quattromori"] h1,[data-theme="quattromori"] .h1{letter-spacing:.04em}[data-theme="quattromori"] .strip-slots .slot.sel button{color:#fff}[data-theme="quattromori"] .hero .btn:not(.primary){background:#fff;color:#1b1b1b;border-color:#1b1b1b}
+[data-theme="quattromori"] .topbar{border-bottom:4px solid #c8102e}[data-theme="quattromori"] .hero{border:2px solid #1b1b1b}[data-theme="quattromori"] h1,[data-theme="quattromori"] .h1{letter-spacing:.04em}[data-theme="quattromori"] .strip-slots .slot.sel button{color:#fff}[data-theme="quattromori"] .hero .btn:not(.primary){--_bg:#fff;--_ink:#1b1b1b;--_bd:#1b1b1b}
 [data-theme="diner"] {
   --bg: #fff8ee; --surface: #ffffff; --surface-2: #f6f6f8; --text: #1e2a4a; --muted: #6b6f86; --border: #f1d9c2;
   --primary: #d62839; --primary-ink: #ffffff; --primary-soft: #f9e1e3; --accent: #5bc0eb; --accent-ink: #1e2a4a;
@@ -32,7 +32,7 @@
   --radius: 18px; --radius-btn: 18px; --font: "Nunito", system-ui, sans-serif; --font-head: "Lobster", system-ui, sans-serif; --head-weight: 400;
   color-scheme: light;
 }
-[data-theme="diner"] .topbar{border-bottom:10px solid transparent;border-image:repeating-linear-gradient(90deg,#111 0 10px,#fff 10px 20px) 10}[data-theme="diner"] .hero h1{color:#ffd23f;text-shadow:0 0 12px #ff4d6d,0 0 2px #fff}[data-theme="diner"] .btn.primary{box-shadow:0 4px 0 #8f1623}
+[data-theme="diner"] .topbar{border-bottom:10px solid transparent;border-image:repeating-linear-gradient(90deg,#111 0 10px,#fff 10px 20px) 10}[data-theme="diner"] .hero h1{color:#ffd23f;text-shadow:0 0 12px #ff4d6d,0 0 2px #fff}
 [data-theme="varsity"] {
   --bg: #f2f0ea; --surface: #ffffff; --surface-2: #f5f6f8; --text: #0b1f44; --muted: #5b6275; --border: #d9d4c7;
   --primary: #b3202a; --primary-ink: #ffffff; --primary-soft: #f4e0e1; --accent: #f2c14e; --accent-ink: #0b1f44;
@@ -41,7 +41,7 @@
   --radius: 6px; --radius-btn: 4px; --font: "Oswald", system-ui, sans-serif; --font-head: "Graduate", system-ui, sans-serif; --head-weight: 400;
   color-scheme: light;
 }
-[data-theme="varsity"] .hero h1{-webkit-text-stroke:1px #0b1f44;text-shadow:3px 3px 0 #0b1f44}[data-theme="varsity"] .btn{border-width:2px}
+[data-theme="varsity"] .hero h1{-webkit-text-stroke:1px #0b1f44;text-shadow:3px 3px 0 #0b1f44}
 [data-theme="funny"] {
   --bg: #fff8ec; --surface: #ffffff; --surface-2: #f7f6f8; --text: #2b1d4a; --muted: #74698c; --border: #f1dfbd;
   --primary: #ff5c8a; --primary-ink: #ffffff; --primary-soft: #ffe8ef; --accent: #ffd23f; --accent-ink: #2b1d4a;
@@ -93,7 +93,7 @@
   --radius: 10px; --radius-btn: 10px; --font: "Comic Neue", system-ui, sans-serif; --font-head: "Bangers", system-ui, sans-serif; --head-weight: 400;
   color-scheme: light;
 }
-[data-theme="fumetto"] .card,[data-theme="fumetto"] .hero,[data-theme="fumetto"] .btn{border:3px solid #111;box-shadow:4px 4px 0 #111}[data-theme="fumetto"] h1,[data-theme="fumetto"] .h1,[data-theme="fumetto"] h2{letter-spacing:.04em}[data-theme="fumetto"] .hero h1{-webkit-text-stroke:1px #111}[data-theme="fumetto"] .strip-slots .slot button,[data-theme="fumetto"] .strip-slots .slot>div{border:2px solid #111}
+[data-theme="fumetto"] .card,[data-theme="fumetto"] .hero,[data-theme="fumetto"] h1,[data-theme="fumetto"] .h1,[data-theme="fumetto"] h2{letter-spacing:.04em}[data-theme="fumetto"] .hero h1{-webkit-text-stroke:1px #111}[data-theme="fumetto"] .strip-slots .slot button,[data-theme="fumetto"] .strip-slots .slot>div{border:2px solid #111}
 [data-theme="nordico"] {
   --bg: #f7f6f3; --surface: #ffffff; --surface-2: #f7f7f7; --text: #2e2e2e; --muted: #8a8780; --border: #e8e5df;
   --primary: #3d5a80; --primary-ink: #ffffff; --primary-soft: #e4e8ed; --accent: #e0c9a6; --accent-ink: #2e2e2e;
@@ -102,7 +102,7 @@
   --radius: 12px; --radius-btn: 10px; --font: "Manrope", system-ui, sans-serif; --font-head: "Manrope", system-ui, sans-serif; --head-weight: 600;
   color-scheme: light;
 }
-[data-theme="nordico"] .topbar{border-bottom:1px solid #e8e5df}[data-theme="nordico"] .hero .btn:not(.primary){background:#fff;border-color:#ccc}
+[data-theme="nordico"] .topbar{border-bottom:1px solid #e8e5df}[data-theme="nordico"] .hero .btn:not(.primary){--_bg:#fff;--_bd:#ccc}
 [data-theme="aurora"] {
   --bg: linear-gradient(135deg,#667eea,#764ba2 50%,#f093fb) fixed; --surface: rgba(255,255,255,.2); --surface-2: rgba(255,255,255,.12); --text: #ffffff; --muted: rgba(255,255,255,.82); --border: rgba(255,255,255,.35);
   --primary: #ffffff; --primary-ink: #5b3aa4; --primary-soft: rgba(255,255,255,.18); --accent: #ffffff; --accent-ink: #5b3aa4;
@@ -138,7 +138,7 @@
   --radius: 0px; --radius-btn: 0px; --font: "Space Mono", system-ui, sans-serif; --font-head: "Space Mono", system-ui, sans-serif; --head-weight: 700;
   color-scheme: light;
 }
-[data-theme="brutal"] .card,[data-theme="brutal"] .topbar,[data-theme="brutal"] .btn{border:3px solid #000}[data-theme="brutal"] .strip-slots .slot button,[data-theme="brutal"] .strip-slots .slot>div{border:2px solid #000}[data-theme="brutal"] h1,[data-theme="brutal"] .h1{text-transform:uppercase}[data-theme="brutal"] .slot.busy>div,[data-theme="brutal"] .slot.busy button{color:#e4ff1a}
+[data-theme="brutal"] .card,[data-theme="brutal"] .topbar,[data-theme="brutal"] .strip-slots .slot button,[data-theme="brutal"] .strip-slots .slot>div{border:2px solid #000}[data-theme="brutal"] h1,[data-theme="brutal"] .h1{text-transform:uppercase}[data-theme="brutal"] .slot.busy>div,[data-theme="brutal"] .slot.busy button{color:#e4ff1a}
 [data-theme="gold"] {
   --bg: #0e0e0e; --surface: #171717; --surface-2: #201f1e; --text: #f1e7d0; --muted: #b5a888; --border: #3a3222;
   --primary: #d4af37; --primary-ink: #0e0e0e; --primary-soft: #312c1b; --accent: #d4af37; --accent-ink: #0e0e0e;
@@ -183,7 +183,7 @@
   --radius: 16px; --radius-btn: 16px; --font: "Sniglet", system-ui, sans-serif; --font-head: "Luckiest Guy", system-ui, sans-serif; --head-weight: 400;
   color-scheme: light;
 }
-[data-theme="cartoon"] .card,[data-theme="cartoon"] .hero,[data-theme="cartoon"] .btn,[data-theme="cartoon"] .topbar{border:3px solid #1a1a1a}[data-theme="cartoon"] .card{box-shadow:3px 4px 0 #1a1a1a}[data-theme="cartoon"] .hero h1{color:#ffd400;-webkit-text-stroke:1.5px #1a1a1a;text-shadow:4px 4px 0 #1a1a1a;transform:rotate(-2deg)}[data-theme="cartoon"] .strip-slots .slot button,[data-theme="cartoon"] .strip-slots .slot>div{border:2px solid #1a1a1a;border-radius:8px}[data-theme="cartoon"] .hero{position:relative}[data-theme="cartoon"] .hero::after{content:'💥';position:absolute;right:20px;top:14px;font-size:54px}
+[data-theme="cartoon"] .card,[data-theme="cartoon"] .hero,[data-theme="cartoon"] .topbar{border:3px solid #1a1a1a}[data-theme="cartoon"] .card{box-shadow:3px 4px 0 #1a1a1a}[data-theme="cartoon"] .hero h1{color:#ffd400;-webkit-text-stroke:1.5px #1a1a1a;text-shadow:4px 4px 0 #1a1a1a;transform:rotate(-2deg)}[data-theme="cartoon"] .strip-slots .slot button,[data-theme="cartoon"] .strip-slots .slot>div{border:2px solid #1a1a1a;border-radius:8px}[data-theme="cartoon"] .hero{position:relative}[data-theme="cartoon"] .hero::after{content:'💥';position:absolute;right:20px;top:14px;font-size:54px}
 [data-theme="kawaii"] {
   --bg: #fff0f6; --surface: #ffffff; --surface-2: #f8f7f8; --text: #5a3d5c; --muted: #9b7f9e; --border: #ffd1e3;
   --primary: #ff6fa5; --primary-ink: #ffffff; --primary-soft: #ffebf2; --accent: #8fd3fe; --accent-ink: #1f3b57;
@@ -201,7 +201,7 @@
   --radius: 20px; --radius-btn: 999px; --font: "Nunito", system-ui, sans-serif; --font-head: "Titan One", system-ui, sans-serif; --head-weight: 400;
   color-scheme: light;
 }
-[data-theme="avventura"] .card,[data-theme="avventura"] .hero{border:3px solid #23395b}[data-theme="avventura"] .hero h1{color:#fff;-webkit-text-stroke:1.5px #23395b;text-shadow:0 4px 0 #23395b}[data-theme="avventura"] .btn{border:3px solid #23395b}[data-theme="avventura"] .strip-slots .slot button,[data-theme="avventura"] .strip-slots .slot>div{border:2px solid #23395b;border-radius:10px}[data-theme="avventura"] .hero{position:relative}[data-theme="avventura"] .hero::before{content:'☀️';position:absolute;left:60%;top:12px;font-size:40px}[data-theme="avventura"] .hero-ball{display:none}
+[data-theme="avventura"] .card,[data-theme="avventura"] .hero{border:3px solid #23395b}[data-theme="avventura"] .hero h1{color:#fff;-webkit-text-stroke:1.5px #23395b;text-shadow:0 4px 0 #23395b}[data-theme="avventura"] .strip-slots .slot button,[data-theme="avventura"] .strip-slots .slot>div{border:2px solid #23395b;border-radius:10px}[data-theme="avventura"] .hero{position:relative}[data-theme="avventura"] .hero::before{content:'☀️';position:absolute;left:60%;top:12px;font-size:40px}[data-theme="avventura"] .hero-ball{display:none}
 [data-theme="protour"] {
   --bg: #0b1426; --surface: #121e36; --surface-2: #1b263e; --text: #eaf1ff; --muted: #9fb0cf; --border: #22335a;
   --primary: #c6ff00; --primary-ink: #0b1426; --primary-soft: #2b3e2e; --accent: #c6ff00; --accent-ink: #0b1426;
@@ -228,7 +228,7 @@
   --radius: 6px; --radius-btn: 6px; --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-head: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --head-weight: 700;
   color-scheme: light;
 }
-[data-theme="semplice"] .topbar{border-bottom:1px solid #d9d9d9}[data-theme="semplice"] .hero-ball{display:none}[data-theme="semplice"] .hero .btn:not(.primary){background:#fff;border-color:#111}
+[data-theme="semplice"] .topbar{border-bottom:1px solid #d9d9d9}[data-theme="semplice"] .hero-ball{display:none}[data-theme="semplice"] .hero .btn:not(.primary){--_bg:#fff;--_bd:#111}
 /* Terra rossa: campo in terra battuta, righe bianche e verde scuro (come nell'app del Tennis Team) */
 [data-theme="terrarossa"] {
   --bg: #f5ede4; --surface: #fffbf6; --surface-2: #faf2e9; --text: #2a1a12; --muted: #6b5244; --border: #e9d7c5;
@@ -247,10 +247,8 @@
 [data-theme="terrarossa"] :is(h1, h2, h3, .h1) { letter-spacing: -.01em; }
 [data-theme="terrarossa"] .hero { text-shadow: 0 1px 2px rgba(60, 20, 6, .45); }
 [data-theme="terrarossa"] .hero-ball { display: none; }
-[data-theme="terrarossa"] .hero .btn.primary { background: #173f2f; border-color: #173f2f; color: #fffaf3; text-shadow: none; }
-[data-theme="terrarossa"] .hero .btn:not(.primary) { background: rgba(255, 250, 243, .16); border-color: rgba(255, 250, 243, .6); color: #fffaf3; }
-[data-theme="terrarossa"] .btn.primary { background: linear-gradient(180deg, #b84a22, #a03b18); border-color: #8f3415; color: #fff; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .14); }
-[data-theme="terrarossa"] .btn.primary:hover { background: #8f3415; }
+[data-theme="terrarossa"] .hero .btn.primary { --_bg: #173f2f; --_bd: #173f2f; --_ink: #fffaf3; text-shadow: none; }
+[data-theme="terrarossa"] .hero .btn:not(.primary) { --_bg: rgba(255, 250, 243, .16); --_bd: rgba(255, 250, 243, .6); --_ink: #fffaf3; }
 [data-theme="terrarossa"] .card { border-top: 4px solid #c4562b; }
 [data-theme="terrarossa"] .mainnav a.on { background: #b44a22; color: #fff; }
 [data-theme="terrarossa"] .badge.live { background: #173f2f; color: #fffaf3; }
@@ -275,11 +273,9 @@
 [data-theme="erba"] h2 { color: var(--accent); }
 [data-theme="erba"] .hero { text-shadow: 0 1px 2px rgba(10, 30, 15, .5); }
 [data-theme="erba"] .hero-ball { display: none; }
-[data-theme="erba"] .hero .btn.primary { background: #4b2a6b; border-color: #4b2a6b; color: #fff; text-shadow: none; }
-[data-theme="erba"] .hero .btn:not(.primary) { background: rgba(255, 253, 244, .16); border-color: rgba(255, 253, 244, .6); color: #fffdf4; }
+[data-theme="erba"] .hero .btn.primary { --_bg: #4b2a6b; --_bd: #4b2a6b; --_ink: #fff; text-shadow: none; }
+[data-theme="erba"] .hero .btn:not(.primary) { --_bg: rgba(255, 253, 244, .16); --_bd: rgba(255, 253, 244, .6); --_ink: #fffdf4; }
 [data-theme="erba"] .card { box-shadow: inset 0 3px 0 var(--accent), inset 0 5px 0 var(--surface), inset 0 6px 0 var(--primary), var(--shadow); padding-top: 20px; }
-[data-theme="erba"] .btn { text-transform: uppercase; letter-spacing: .06em; font-size: .82rem; font-weight: 600; }
-[data-theme="erba"] .btn.primary:hover { background: #3a1f55; }
 [data-theme="erba"] .badge.live { background: #2b6a37; color: #fff; }
 /* Pickleball: campo blu con la kitchen verde, righe bianche, pallina gialla forata e racchetta arancione */
 [data-theme="pickleball"] {
@@ -301,14 +297,59 @@
 [data-theme="pickleball"] :is(h1, .h1) { text-transform: uppercase; letter-spacing: .01em; }
 [data-theme="pickleball"] .hero { text-shadow: 0 1px 3px rgba(10, 20, 40, .5); border: 5px solid #ffffff; box-shadow: 0 0 0 4px #2f8f5b; }
 [data-theme="pickleball"] .hero-ball { display: none; }
-[data-theme="pickleball"] .hero .btn.primary { background: #dff21f; border-color: #dff21f; color: #0f1f38; text-shadow: none; }
-[data-theme="pickleball"] .hero .btn:not(.primary) { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .7); color: #fff; }
-[data-theme="pickleball"] .btn { font-weight: 700; }
-[data-theme="pickleball"] .btn.primary { box-shadow: 0 3px 0 #14233d; }
-[data-theme="pickleball"] .btn.primary:active { transform: translateY(2px); box-shadow: 0 1px 0 #14233d; }
+[data-theme="pickleball"] .hero .btn.primary { --_bg: #dff21f; --_bd: #dff21f; --_ink: #0f1f38; text-shadow: none; }
+[data-theme="pickleball"] .hero .btn:not(.primary) { --_bg: rgba(255, 255, 255, .14); --_bd: rgba(255, 255, 255, .7); --_ink: #fff; }
 /* schede con la riga verde della kitchen in alto */
 [data-theme="pickleball"] .card { border-top: 5px solid #2fa37a; }
 [data-theme="pickleball"] .mainnav a.on { background: #dff21f; color: #0f1f38; }
 [data-theme="pickleball"] .badge.live { background: #ff7a29; color: #fff; }
 [data-theme="pickleball"] .kicker { color: #2f8f5b; }
 [data-theme="pickleball"] .hero .kicker { color: #dff21f; opacity: 1; }
+
+/* =====================================================================
+   Forme dei pulsanti per tema (base comune in style.css, sezione .btn):
+   pillola con rilievo che si abbassa quando la tocchi, pillola piatta, adesivo a fumetto con ombra netta,
+   taglio inclinato da sport, angoli smussati da sala giochi, foglia, elegante squadrato.
+   ===================================================================== */
+[data-theme="moderno"] { --btn-radius: 999px; --btn-lip-size: 2px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="notte"] { --btn-radius: 999px; --btn-lip-size: 0px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="quattromori"] { --btn-radius: 0; --btn-clip: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); --btn-pad: 20px; --btn-border-w: 0px; --btn2-bg: color-mix(in srgb, var(--surface-2) 82%, var(--text) 10%); --btn-ring-offset: -5px; --btn-icon-radius: 0; --badge-radius: 2px; --field-radius: 4px; }
+[data-theme="diner"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="varsity"] { --btn-radius: 0; --btn-clip: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); --btn-pad: 22px; --btn-border-w: 0px; --btn2-bg: color-mix(in srgb, var(--surface-2) 82%, var(--text) 10%); --btn-ring-offset: -5px; --btn-icon-radius: 0; --badge-radius: 3px; --field-radius: 4px; }
+[data-theme="funny"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="tropical"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="neon"] { --btn-radius: 0; --btn-clip: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); --btn-pad: 20px; --btn-border-w: 0px; --btn2-bg: color-mix(in srgb, var(--surface-2) 82%, var(--text) 10%); --btn-ring-offset: -5px; --btn-icon-radius: 0; --badge-radius: 2px; --field-radius: 4px; }
+[data-theme="pastello"] { --btn-radius: 999px; --btn-lip-size: 0px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="club"] { --btn-radius: 2px; --btn-lip-size: 0px; --btn-icon-radius: 2px; --field-radius: 2px; --badge-radius: 2px; --btn-track: .02em; }
+[data-theme="fumetto"] { --btn-radius: 10px; --btn-border-w: 3px; --btn2-border: #111111; --btn-primary-border: #111111; --btn2-bg: #ffffff; --btn-hard: 4px 4px 0 #111111; --btn-press: translate(4px, 4px); --btn-lip-size: 0px; --field-radius: 10px; --btn-icon-radius: 10px; }
+[data-theme="nordico"] { --btn-radius: 999px; --btn-lip-size: 0px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="aurora"] { --btn-radius: 999px; --btn-lip-size: 0px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="energy"] { --btn-radius: 0; --btn-clip: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); --btn-pad: 22px; --btn-border-w: 0px; --btn2-bg: color-mix(in srgb, var(--surface-2) 82%, var(--text) 10%); --btn-ring-offset: -5px; --btn-icon-radius: 0; --badge-radius: 3px; --field-radius: 4px; }
+[data-theme="natura"] { --btn-radius: 22px 6px 22px 6px; --btn-lip-size: 2px; --btn-icon-radius: 18px 5px 18px 5px; --field-radius: 14px 4px 14px 4px; --badge-radius: 10px 3px 10px 3px; }
+[data-theme="brutal"] { --btn-radius: 0; --btn-border-w: 3px; --btn2-border: #000000; --btn-primary-border: #000000; --btn2-bg: #ffffff; --btn-hard: 4px 4px 0 #000000; --btn-press: translate(4px, 4px); --btn-lip-size: 0px; --field-radius: 0; --btn-icon-radius: 0; --badge-radius: 0; }
+[data-theme="gold"] { --btn-radius: 2px; --btn-lip-size: 0px; --btn-icon-radius: 2px; --field-radius: 2px; --badge-radius: 2px; --btn-track: .02em; }
+[data-theme="memphis"] { --btn-radius: 0 18px 0 18px; --btn-border-w: 3px; --btn2-border: #111111; --btn-primary-border: #111111; --btn2-bg: #ffffff; --btn-hard: 4px 4px 0 #111111; --btn-press: translate(4px, 4px); --btn-lip-size: 0px; --field-radius: 0 18px 0 18px; --btn-icon-radius: 0 18px 0 18px; --badge-radius: 0 8px 0 8px; }
+[data-theme="seventies"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="oceano"] { --btn-radius: 999px; --btn-lip-size: 2px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="cartoon"] { --btn-radius: 999px; --btn-border-w: 3px; --btn2-border: #1a1a1a; --btn-primary-border: #1a1a1a; --btn2-bg: #ffffff; --btn-hard: 4px 4px 0 #1a1a1a; --btn-press: translate(4px, 4px); --btn-lip-size: 0px; --field-radius: 16px; --btn-icon-radius: 999px; }
+[data-theme="kawaii"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="avventura"] { --btn-radius: 999px; --btn-border-w: 3px; --btn2-border: #23395b; --btn-primary-border: #23395b; --btn2-bg: #ffffff; --btn-hard: 4px 4px 0 #23395b; --btn-press: translate(4px, 4px); --btn-lip-size: 0px; --field-radius: 16px; --btn-icon-radius: 999px; }
+[data-theme="protour"] { --btn-radius: 0; --btn-clip: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); --btn-pad: 22px; --btn-border-w: 0px; --btn2-bg: color-mix(in srgb, var(--surface-2) 82%, var(--text) 10%); --btn-ring-offset: -5px; --btn-icon-radius: 0; --badge-radius: 3px; --field-radius: 4px; }
+[data-theme="kitchen"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+[data-theme="semplice"] { --btn-radius: 999px; --btn-lip-size: 0px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="terrarossa"] { --btn-radius: 999px; --btn-lip-size: 2px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="erba"] { --btn-radius: 999px; --btn-lip-size: 2px; --field-radius: 12px; --badge-radius: 999px; }
+[data-theme="pickleball"] { --btn-radius: 999px; --btn-lip-size: 3px; --field-radius: 14px; --badge-radius: 999px; }
+/* elegante: doppio filo dentro il pulsante principale */
+[data-theme="club"] .btn.primary, [data-theme="gold"] .btn.primary { box-shadow: inset 0 0 0 2px var(--_bg), inset 0 0 0 3px color-mix(in srgb, var(--primary-ink) 55%, transparent); }
+[data-theme="club"] .btn.primary:active, [data-theme="gold"] .btn.primary:active { transform: translateY(1px); }
+/* adesivo: al passaggio si solleva un poco, quando lo tocchi entra nell’ombra */
+:is([data-theme="fumetto"], [data-theme="brutal"], [data-theme="memphis"], [data-theme="cartoon"], [data-theme="avventura"]) .btn:hover:not(:disabled) { transform: translate(-1px, -1px); }
+:is([data-theme="fumetto"], [data-theme="brutal"], [data-theme="memphis"], [data-theme="cartoon"], [data-theme="avventura"]) .btn:active:not(:disabled) { transform: translate(4px, 4px); box-shadow: none; }
+:is([data-theme="fumetto"], [data-theme="brutal"], [data-theme="memphis"], [data-theme="cartoon"], [data-theme="avventura"]) .btn { font-weight: 800; }
+/* sala giochi: il principale brilla un poco quando ci passi sopra */
+[data-theme="neon"] .btn.primary:hover:not(:disabled) { filter: drop-shadow(0 0 6px var(--primary)); }
+/* sport: testo un filo più largo nel taglio inclinato */
+:is([data-theme="varsity"], [data-theme="energy"], [data-theme="protour"]) .btn { font-weight: 800; }
+/* nel menu in basso la voce attiva prende la forma del tema anche dove la forma è tagliata */
+:is([data-theme="varsity"], [data-theme="energy"], [data-theme="protour"], [data-theme="neon"], [data-theme="quattromori"]) .mainnav a { padding-left: 14px; padding-right: 14px; }
