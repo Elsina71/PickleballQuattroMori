@@ -106,8 +106,9 @@ service cloud.firestore {
     match /notifiche/{id} {
       allow read: if signedIn() && (resource.data.to == request.auth.uid || isAdmin());
       allow create: if signedIn()
-        && data().keys().hasOnly(['to', 'text', 'at', 'by'])
-        && data().by == request.auth.uid && shortText(data().text, 400) && data().to is string;
+        && data().keys().hasOnly(['to', 'text', 'at', 'by', 'link'])
+        && data().by == request.auth.uid && shortText(data().text, 400) && data().to is string
+        && (!('link' in data()) || (shortText(data().link, 100) && data().link.matches('#/.*')));
       allow delete: if signedIn() && (resource.data.to == request.auth.uid || isAdmin());
     }
 
@@ -132,7 +133,15 @@ service cloud.firestore {
       allow update: if verified() && resource.data.uid == request.auth.uid && resource.data.stato == 'attesa'
         && data().diff(resource.data).affectedKeys().hasOnly(['livello'])
         && data().livello in [1, 2, 3, 4, 5];
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      // confermato dall'admin: il giocatore conferma che ci sarà
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && resource.data.stato == 'si'
+        && data().diff(resource.data).affectedKeys().hasOnly(['ok', 'okAt'])
+        && data().ok == true && data().okAt is number;
+      // cancellazione da soli solo fino al limite deciso dall'admin (dopo, si contatta l'organizzatore)
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid
+        && (!exists(/databases/$(database)/documents/meetups/$(resource.data.mid))
+          || request.time.toMillis() < get(/databases/$(database)/documents/meetups/$(resource.data.mid)).data.get('limite', 0)
+          || get(/databases/$(database)/documents/meetups/$(resource.data.mid)).data.get('limite', 0) == 0);
     }
 
     // Codici personali di accesso: li legge e scrive solo il server (functions/).

@@ -333,7 +333,8 @@ const App = (() => {
     return `<section class="alerts">${list.map(n => `<div class="alert">
       ${icon('bell-ringing')}<div><strong>${n.to === 'admins' ? 'Avviso per gli amministratori' : 'Avviso'}</strong><p>${esc(n.text)}</p>
       <span class="muted small">${new Date(n.at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
-      <button class="btn small" data-action="notice-dismiss" data-id="${n.id}">OK, letto</button></div>`).join('')}</section>`;
+      <div class="alert-actions">${n.link && /^#\//.test(n.link) ? `<a class="btn small primary" href="${esc(n.link)}" data-action="notice-open" data-id="${n.id}">Apri</a>` : ''}
+      <button class="btn small" data-action="notice-dismiss" data-id="${n.id}">OK, letto</button></div></div>`).join('')}</section>`;
   }
 
   // Selezione in corso: { courtId, date, from, to, editId, userId, blocked }. editId = prenotazione che si sta modificando.
@@ -1790,6 +1791,17 @@ const App = (() => {
   // indirizzi dei campi del meetup (senza doppioni) e collegamento a Google Maps
   const muPlaces = m => [...new Set(m.campi.map(id => (S().courts.find(c => c.id === id) || {}).indirizzo).filter(Boolean))];
   const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
+  const courtAddr = id => (S().courts.find(c => c.id === id) || {}).indirizzo || '';
+  // limite per cancellare da soli la presenza: ore prima dell'inizio decise dall'admin (0 = fino all'inizio)
+  const muStartMs = m => new Date(`${m.data}T${m.inizio}:00`).getTime();
+  const muLimitMs = m => muStartMs(m) - (Number(m.disdettaOre) || 0) * 3600000;
+  const muOreText = n => (Number(n) ? `${n} ${Number(n) === 1 ? 'ora' : 'ore'} prima dell’inizio` : 'l’inizio del meetup');
+  // testo dell'avviso al giocatore confermato dall'admin
+  function muConfText(m, x) {
+    const addr = x.campo ? courtAddr(x.campo) : (muPlaces(m)[0] || '');
+    return `Complimenti! Sei stato confermato per il Meet Up il giorno ${fmtDate(m.data, true)} alle ore ${m.inizio}`
+      + `${x.campo ? ` nel campo ${courtName(x.campo)}` : ''}${addr ? ` in ${addr}` : ''}. Clicca per confermare che ci sarai.`;
+  }
   const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
   const muWhen = m => `${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}`;
   const muMine = m => { const u = me(); return u ? (m.iscr || []).find(x => x.uid === u.id) : null; };
@@ -1829,9 +1841,12 @@ const App = (() => {
           <label>Il tuo livello${muLevelSelect('livello', (me() && me().livello) || muLastOwnLevel())}</label><button class="btn primary">${icon('hand-stop')} Partecipo</button></form>`;
       else act = `<p class="mu-state"><span class="badge ${x.stato === 'si' ? 'done' : x.stato === 'no' ? 'warn' : ''}">${x.stato === 'si' ? icon('check') + ' ' : ''}${MU_STATI[x.stato] || MU_STATI.attesa}</span>
           <span class="small muted">Livello indicato: ${lvName(x.livello)}</span></p>
+        ${x.stato === 'si' ? `<p class="small">${x.campo ? `${icon('layout-grid')} Campo <strong>${esc(courtName(x.campo))}</strong>` : ''}${x.campo && courtAddr(x.campo) ? ` · <a href="${mapsUrl(courtAddr(x.campo))}" target="_blank" rel="noopener">${esc(courtAddr(x.campo))}</a>` : ''}</p>
+          ${x.ok ? `<p><span class="badge done mu-ok">${icon('circle-check')} Hai confermato che ci sarai</span></p>`
+            : `<button class="btn primary" data-action="mu-ok" data-id="${m.id}">${icon('circle-check')} Confermo che ci sarò</button>`}` : ''}
         ${x.stato === 'attesa' ? `<form data-form="mu-level" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
           <label>Cambia livello${muLevelSelect('livello', x.livello)}</label><button class="btn small">Salva</button></form>` : ''}
-        <button class="btn small" data-action="mu-leave" data-id="${m.id}">Annulla iscrizione</button>`;
+        <button class="btn small" data-action="mu-leave" data-id="${m.id}">${x.stato === 'si' ? 'Cancella la mia presenza' : 'Annulla iscrizione'}</button>`;
     }
     return `<article class="card meetup-card">
       <p class="kicker">${icon('users-group')} Meetup · gioco libero</p>
@@ -1843,6 +1858,7 @@ const App = (() => {
         ${muPlaces(m).map(a => `<li>${icon('map-pin')} <a href="${mapsUrl(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join('')}
       </ul>
       ${m.note ? `<p class="mu-note">${esc(m.note)}</p>` : ''}
+      ${!past ? `<p class="muted small">Puoi cancellare la tua presenza fino a ${muOreText(m.disdettaOre)}.</p>` : ''}
       ${act ? `<div class="mu-act">${act}</div>` : ''}
       ${isAdmin() ? `<div class="actions"><a class="btn" href="#/meetup/${m.id}">${icon('users')} Gestisci iscritti (${n}${ok ? ` · ${ok} confermati` : ''})</a>
         <button class="btn" data-action="mu-edit" data-id="${m.id}">${icon('pencil')} Modifica</button></div>` : ''}
@@ -1869,14 +1885,18 @@ const App = (() => {
     const cnt = k => list.filter(x => (x.stato || 'attesa') === k).length;
     const rows = list.map(x => {
       const lv = x.livelloAdmin || muLastAdminLevel(x.uid, m.id) || x.livello;
+      const altri = S().meetups.filter(o => o.id !== m.id && o.data >= todayKey()).sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
       return `<div class="mu-row mu-${x.stato || 'attesa'}">
-        <p class="mu-who"><strong>${esc(userName(x.uid))}</strong> <span class="muted small">livello indicato: ${lvName(x.livello)}</span></p>
+        <p class="mu-who"><strong>${esc(userName(x.uid))}</strong> <span class="muted small">livello indicato: ${lvName(x.livello)}</span>
+          ${x.stato === 'si' ? (x.ok ? ` <span class="badge done mu-ok">${icon('circle-check')} CONFERMATO dal giocatore</span>` : ' <span class="badge">in attesa della sua conferma</span>') : ''}</p>
         <div class="mu-fields">
           <label>Presenza<select name="st_${x.uid}">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
           <label>Campo<select name="cp_${x.uid}"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}</option>`).join('')}</select></label>
         </div>
         <label class="check mu-pres"><input type="checkbox" name="pr_${x.uid}" value="1" ${x.presente ? 'checked' : ''}> Presente al meetup (conta per i punti; solo per i confermati)</label>
+        ${altri.length ? `<label class="mu-move">Sposta su un altro meetup<select name="mv_${x.uid}"><option value="">— resta in questo meetup</option>
+          ${altri.map(o => `<option value="${o.id}" ${(o.iscr || []).some(y => y.uid === x.uid) ? 'disabled' : ''}>${esc(fmtDate(o.data))} ${o.inizio}–${o.fine} · ${esc(o.titolo || 'Meetup')}${(o.iscr || []).some(y => y.uid === x.uid) ? ' (già iscritto)' : ''}</option>`).join('')}</select></label>` : ''}
       </div>`;
     }).join('');
     const courts = m.campi.map(c => {
@@ -1884,7 +1904,7 @@ const App = (() => {
       return `<div class="card mu-court">
         <h3>${icon('layout-grid')} ${esc(courtName(c))} <span class="muted small">${who.length} giocatori</span></h3>
         <label>Gruppo<input name="gr_${c}" maxlength="60" value="${esc(gr[c] || '')}" placeholder="Es. Livello 4–5, Gruppo A"></label>
-        ${who.length ? `<ol>${who.map(x => `<li>${esc(userName(x.uid))} <span class="muted small">${lvName(x.livelloAdmin || x.livello)}</span></li>`).join('')}</ol>` : '<p class="muted small">Nessun giocatore assegnato a questo campo.</p>'}
+        ${who.length ? `<ol>${who.map(x => `<li>${x.ok ? `<span class="mu-okdot" title="Confermato dal giocatore">${icon('circle-check')}</span> ` : ''}${esc(userName(x.uid))} <span class="muted small">${lvName(x.livelloAdmin || x.livello)}</span></li>`).join('')}</ol>` : '<p class="muted small">Nessun giocatore assegnato a questo campo.</p>'}
       </div>`;
     }).join('');
     const free = list.filter(x => x.stato === 'si' && !x.campo);
@@ -1902,7 +1922,7 @@ const App = (() => {
         </section>
         <h2>Campi e gruppi</h2>
         <div class="grid">${courts}</div>
-        <p class="muted small">Il campo vale solo per chi è confermato. Chi passa a «Confermato» o «Non confermato» riceve un avviso nell’app; campi e gruppi li vede solo l’organizzazione.</p>
+        <p class="muted small">Il campo vale solo per chi è confermato. Chi viene confermato riceve l’avviso «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
         <p class="form-error" hidden></p>
         <div class="actions"><button class="btn primary big">${icon('device-floppy')} Salva</button></div>
       </form>`;
@@ -1924,6 +1944,8 @@ const App = (() => {
         <fieldset class="mu-courts"><legend>Campi a disposizione</legend>
           ${S().courts.map(c => `<label class="check"><input type="checkbox" name="campi" value="${c.id}" ${v.campi.includes(c.id) ? 'checked' : ''}> ${esc(c.nome)}</label>`).join('') || '<p class="muted small">Nessun campo: aggiungili da Admin.</p>'}
         </fieldset>
+        <label>I giocatori possono cancellare la presenza fino a<select name="disdettaOre">${[[0, 'l’inizio del meetup'], [1, '1 ora prima'], [2, '2 ore prima'], [3, '3 ore prima'], [6, '6 ore prima'], [12, '12 ore prima'], [24, '24 ore prima'], [48, '48 ore prima']].map(([k, l]) => `<option value="${k}" ${Number(v.disdettaOre == null ? 12 : v.disdettaOre) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <p class="muted small">Dopo questo limite, chi vuole cancellarsi viene invitato a contattare l’organizzatore (e l’admin riceve un avviso).</p>
         <label>Note<textarea name="note" rows="2" maxlength="400" placeholder="Es. porta le palline, quota, come si formano i gruppi">${esc(v.note || '')}</textarea></label>
         <p class="muted small">I campi scelti risultano bloccati nella pagina Prenota per quel giorno e quell’orario.</p>
         <p class="form-error" hidden></p>
@@ -2502,6 +2524,8 @@ const App = (() => {
     'adm-all-close': () => { ui.admAll = false; render(); },
     'booking-delete': d => deleteBooking(d.id),
     'notice-dismiss': d => window.Cloud.dismiss(d.id),
+    // "Apri" su un avviso: si va alla pagina indicata e l'avviso si considera letto
+    'notice-open': d => window.Cloud.dismiss(d.id),
     'art-foto-del': d => { ui.artFoto = ui.artFoto || {}; ui.artFoto[d.i] = ''; render(); },
     'art-clear': d => {
       if (!confirm('Svuotare questo articolo? Sparirà dalla home.')) return;
@@ -2669,6 +2693,13 @@ const App = (() => {
       if (!confirm('Creare un nuovo codice? Quello vecchio non funzionerà più.')) return;
       try { const c = await window.Cloud.myCode(true); ui.code[me().id] = c; render(); toast(`Nuovo codice: ${c}`, 'ok'); } catch (e) { toast(e.message, 'err'); }
     },
+    'mu-ok': d => {
+      const m = S().meetups.find(x => x.id === d.id), x = m && muMine(m);
+      if (!x || x.stato !== 'si' || x.ok) return;
+      x.ok = true; x.okAt = Date.now();
+      save();
+      toast('Grazie! Hai confermato che ci sarai.', 'ok');
+    },
     'mu-new': () => meetupForm(null),
     'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
     'mu-delete': d => {
@@ -2684,10 +2715,20 @@ const App = (() => {
     },
     'mu-leave': d => {
       const u = me(), m = S().meetups.find(x => x.id === d.id), x = m && muMine(m);
-      if (!x || !confirm('Annullare l’iscrizione al meetup?')) return;
+      if (!x) return;
+      // oltre il limite deciso dall'admin: niente cancellazione da soli, si contatta l'organizzatore (e l'admin viene avvisato)
+      if (!isAdmin() && Number(m.limite) && Date.now() >= Number(m.limite)) {
+        window.Cloud.notify('admins', `${u.nome} ${u.cognome} vorrebbe cancellare la presenza al meetup del ${muWhen(m)}, ma il tempo per cancellarsi da soli è scaduto: contattalo.`, `#/meetup/${m.id}`);
+        openDialog(`<h2>${icon('phone')} Contatta l’organizzatore</h2>
+          <p>Mancano meno di ${muOreText(m.disdettaOre).replace(' prima dell’inizio', '')} all’inizio del meetup: per cancellare la tua presenza <strong>contatta direttamente l’organizzatore</strong>.</p>
+          <p class="muted small">Abbiamo già avvisato l’organizzazione che vorresti cancellarti.</p>
+          <div class="actions"><button class="btn primary" data-action="close-dialog">Ho capito</button></div>`);
+        return;
+      }
+      if (!confirm(x.stato === 'si' ? 'Cancellare la tua presenza al meetup?' : 'Annullare l’iscrizione al meetup?')) return;
       m.iscr = m.iscr.filter(y => y !== x);
       save();
-      if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} ha annullato l’iscrizione al meetup del ${muWhen(m)}.`);
+      if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} ha ${x.stato === 'si' ? 'cancellato la sua presenza' : 'annullato l’iscrizione'} al meetup del ${muWhen(m)}.`, `#/meetup/${m.id}`);
       toast('Iscrizione annullata.', 'ok');
     },
     'course-new': () => courseForm(null),
@@ -3063,7 +3104,8 @@ const App = (() => {
       // campi già prenotati o bloccati in quella fascia (escluse le righe di questo stesso meetup)
       const clash = s.bookings.filter(b => b.date === v.data && campi.includes(b.courtId) && !b.id.startsWith(pre) && b.from < v.fine && b.to > v.inizio);
       if (clash.length) return formError(f, `Questi campi sono già occupati: ${clash.map(b => `${courtName(b.courtId)} ${b.from}–${b.to} (${b.blocked ? b.blocked : userName(b.userId)})`).join('; ')}. Libera quegli slot da Prenota o cambia orario.`);
-      const data = { titolo: v.titolo.trim() || 'Meetup', data: v.data, inizio: v.inizio, fine: v.fine, campi, note: (v.note || '').trim() };
+      const data = { titolo: v.titolo.trim() || 'Meetup', data: v.data, inizio: v.inizio, fine: v.fine, campi, note: (v.note || '').trim(), disdettaOre: Math.max(0, Number(v.disdettaOre) || 0) };
+      data.limite = muLimitMs(data);
       let m = s.meetups.find(x => x.id === v.id);
       if (m) Object.assign(m, data);
       else { m = Object.assign({ id, iscr: [], gruppi: {} }, data); s.meetups.push(m); }
@@ -3099,23 +3141,38 @@ const App = (() => {
     'mu-manage': (v, f) => {
       const m = S().meetups.find(x => x.id === v.id);
       if (!m) return;
-      const avvisi = [];
-      m.iscr.forEach(x => {
-        const st = ['attesa', 'si', 'no'].includes(v['st_' + x.uid]) ? v['st_' + x.uid] : (x.stato || 'attesa');
-        if (st !== (x.stato || 'attesa') && st !== 'attesa') avvisi.push([x.uid, st]);
+      const avvisi = [], spostati = [];
+      m.iscr.slice().forEach(x => {
+        const prima = { stato: x.stato || 'attesa', campo: x.campo || '' };
+        const st = ['attesa', 'si', 'no'].includes(v['st_' + x.uid]) ? v['st_' + x.uid] : prima.stato;
         x.stato = st;
         const lv = Number(v['lv_' + x.uid]);
         if (lv >= 1 && lv <= 5) x.livelloAdmin = lv;
+        // spostamento su un altro meetup (anche a un orario diverso): entra lì con la stessa presenza, senza campo
+        const dest = v['mv_' + x.uid] && S().meetups.find(o => o.id === v['mv_' + x.uid] && o.id !== m.id);
+        if (dest && !(dest.iscr || []).some(y => y.uid === x.uid)) {
+          m.iscr = m.iscr.filter(y => y !== x);
+          const nx = { mid: dest.id, uid: x.uid, livello: x.livello, stato: st, at: x.at || Date.now() };
+          if (x.livelloAdmin) nx.livelloAdmin = x.livelloAdmin;
+          dest.iscr = (dest.iscr || []).concat(nx);
+          spostati.push([dest, nx]);
+          return;
+        }
         const cp = v['cp_' + x.uid] || '';
         if (st === 'si' && m.campi.includes(cp)) x.campo = cp; else delete x.campo;
         if (st === 'si' && v['pr_' + x.uid]) x.presente = true; else delete x.presente;
+        if (st !== 'si') { delete x.ok; delete x.okAt; }
+        // avviso: appena confermato, o se cambia il campo di un confermato (deve riconfermare)
+        if (st === 'si' && (prima.stato !== 'si' || prima.campo !== (x.campo || ''))) {
+          if (prima.stato === 'si') { delete x.ok; delete x.okAt; }
+          avvisi.push([x.uid, muConfText(m, x)]);
+        } else if (st === 'no' && prima.stato !== 'no') avvisi.push([x.uid, `Per il meetup del ${muWhen(m)} la tua presenza non è stata confermata.`]);
       });
       m.gruppi = Object.fromEntries(m.campi.map(c => [c, String(v['gr_' + c] || '').trim().slice(0, 60)]).filter(([, g]) => g));
+      spostati.forEach(([dest, nx]) => avvisi.push([nx.uid, nx.stato === 'si' ? muConfText(dest, nx) : `La tua iscrizione è stata spostata al meetup del ${muWhen(dest)}.`]));
       save();
-      avvisi.forEach(([uid, st]) => window.Cloud.notify(uid, st === 'si'
-        ? `La tua presenza al meetup del ${muWhen(m)} è confermata. Ci vediamo in campo!`
-        : `Per il meetup del ${muWhen(m)} la tua presenza non è stata confermata.`));
-      toast(`Meetup salvato${avvisi.length ? ` · ${avvisi.length} ${avvisi.length === 1 ? 'avviso inviato' : 'avvisi inviati'}` : ''}.`, 'ok');
+      avvisi.forEach(([uid, text]) => window.Cloud.notify(uid, text, '#/meetup'));
+      toast(`Meetup salvato${spostati.length ? ` · ${spostati.length} ${spostati.length === 1 ? 'giocatore spostato' : 'giocatori spostati'}` : ''}${avvisi.length ? ` · ${avvisi.length} ${avvisi.length === 1 ? 'avviso inviato' : 'avvisi inviati'}` : ''}.`, 'ok');
     },
     course: (v, f) => {
       const s = S();
@@ -3169,7 +3226,7 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'google-login', 'code-new', 'sel-socio']);
+  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'mu-ok', 'notice-open', 'google-login', 'code-new', 'sel-socio']);
   const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level']);
   Object.assign(actions, window.Referto.actions);
   Object.assign(forms, window.Referto.forms);

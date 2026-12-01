@@ -285,12 +285,15 @@ function shapes(st) {
   });
   (st.meetups || []).forEach(m => {
     const { id, iscr, ...rest } = m;
-    d.meetups[id] = { json: JSON.stringify(rest), data: rest.data || '' };
+    // limite = ultimo momento (ms) in cui il giocatore può cancellare da solo la presenza (lo controlla anche il database)
+    d.meetups[id] = { json: JSON.stringify(rest), data: rest.data || '', limite: Number(rest.limite) || 0 };
     (iscr || []).forEach(x => {
       const doc = { mid: id, uid: x.uid, livello: Number(x.livello) || 1, stato: x.stato || 'attesa', at: x.at || 0 };
       if (x.livelloAdmin) doc.livelloAdmin = Number(x.livelloAdmin);
       if (x.campo) doc.campo = x.campo;
       if (x.presente) doc.presente = true;
+      // il giocatore ha confermato che ci sarà
+      if (x.ok) { doc.ok = true; doc.okAt = Number(x.okAt) || 0; }
       d.meetupIscr[`${id}_${x.uid}`] = doc;
     });
   });
@@ -472,9 +475,11 @@ async function countBookings(uid) {
 }
 
 // Avviso (prenotazione modificata o cancellata) per un utente o per tutti gli amministratori ("admins").
-function notify(to, text) {
+function notify(to, text, link) {
   if (!user || !to) return;
-  addDoc(collection(db, 'notifiche'), { to, text: text.slice(0, 400), at: Date.now(), by: user.uid }).catch(onError);
+  const n = { to, text: text.slice(0, 400), at: Date.now(), by: user.uid };
+  if (link && /^#\/[\w\/-]{0,90}$/.test(link)) n.link = link;
+  addDoc(collection(db, 'notifiche'), n).catch(onError);
 }
 
 function dismiss(id) {
