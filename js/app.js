@@ -206,6 +206,7 @@ const App = (() => {
     const next = s.tournaments.filter(t => !t.closed).sort((a, b) => (a.data || '').localeCompare(b.data || '')).slice(0, 4);
     const promo = s.courses.filter(c => c.promo && (c.fine || c.inizio) >= todayKey());
     const mine = u ? myBookings(u).slice(0, 3) : [];
+    const meetups = (s.meetups || []).filter(m => m.data >= todayKey()).sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio)).slice(0, 2);
     return `
       ${noticesBlock()}
       <section class="hero">
@@ -224,6 +225,7 @@ const App = (() => {
       ${editorialBlock()}
       ${u ? `<section>${sectionHead('Le tue prossime prenotazioni', '<a href="#/profilo">Tutte</a>')}
         ${mine.length ? `<div class="list">${mine.map(bookingItem).join('')}</div>` : empty('Nessuna prenotazione in programma.', 'calendar')}</section>` : ''}
+      ${meetups.length ? `<section>${sectionHead('Meetup in programma', '<a href="#/meetup">Tutti</a>')}<div class="grid">${meetups.map(meetupCard).join('')}</div></section>` : ''}
       <section>${sectionHead('Tornei in programma', '<a href="#/tornei">Tutti</a>')}
         ${next.length ? `<div class="grid">${next.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
       <section>${sectionHead('Corsi e lezioni in evidenza', '<a href="#/corsi">Tutti</a>')}
@@ -1765,6 +1767,155 @@ const App = (() => {
       </form>`);
   }
 
+  // ---------- meetup ----------
+  // Gioco libero organizzato dall'admin: giorno, orario e campi a disposizione. I giocatori si iscrivono indicando il loro
+  // livello; l'admin conferma (o no) la presenza, decide il livello e, campo per campo, il gruppo e chi ci gioca.
+  // I giocatori vedono solo se la loro presenza è confermata. I campi del meetup risultano bloccati nella pagina Prenota.
+  const MU_STATI = { attesa: 'In attesa di conferma', si: 'Presenza confermata', no: 'Presenza non confermata' };
+  const muTimes = () => { const out = []; for (let m = 6 * 60; m <= 23 * 60 + 30; m += 30) out.push(fromMin(m)); return out; };
+  const muBookPrefix = mid => `mu_${mid}_`;
+  const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
+  const muWhen = m => `${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}`;
+  const muMine = m => { const u = me(); return u ? (m.iscr || []).find(x => x.uid === u.id) : null; };
+  const lvName = n => (n && Logic.LIVELLI[n] ? `${n} · ${Logic.LIVELLI[n]}` : '—');
+  const muLevelSelect = (name, sel) => `<select name="${name}">${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === Number(sel) ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select>`;
+  // ultimo livello deciso dall'admin per un giocatore nei meetup precedenti (si propone già scelto)
+  function muLastAdminLevel(uid, exceptMid) {
+    let best = null;
+    S().meetups.forEach(m => {
+      if (m.id === exceptMid) return;
+      const x = (m.iscr || []).find(y => y.uid === uid && y.livelloAdmin);
+      if (x && (!best || m.data > best.d)) best = { d: m.data, l: x.livelloAdmin };
+    });
+    return best ? best.l : null;
+  }
+  // ultimo livello indicato dall'utente (per proporlo già scelto alla prossima iscrizione)
+  function muLastOwnLevel() {
+    const u = me();
+    let best = null;
+    if (u) S().meetups.forEach(m => { const x = (m.iscr || []).find(y => y.uid === u.id); if (x && (!best || m.data > best.d)) best = { d: m.data, l: x.livello }; });
+    return best ? best.l : 3;
+  }
+  // i campi del meetup: blocchi nella pagina Prenota (un blocco per campo, dall'inizio alla fine)
+  function muSyncBookings(m) {
+    const s = S(), pre = muBookPrefix(m.id);
+    s.bookings = s.bookings.filter(b => !b.id.startsWith(pre));
+    m.campi.forEach(c => s.bookings.push({ id: pre + c, courtId: c, date: m.data, from: m.inizio, to: m.fine, userId: null, blocked: muLabel(m) }));
+  }
+
+  function meetupCard(m) {
+    const u = me(), x = muMine(m), past = m.data < todayKey();
+    const n = (m.iscr || []).length, ok = (m.iscr || []).filter(y => y.stato === 'si').length;
+    let act = '';
+    if (!past) {
+      if (!u) act = `<a class="btn primary" href="#/profilo">${icon('login-2')} Accedi per partecipare</a>`;
+      else if (!x) act = `<form data-form="mu-join" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
+          <label>Il tuo livello${muLevelSelect('livello', muLastOwnLevel())}</label><button class="btn primary">${icon('hand-stop')} Partecipo</button></form>`;
+      else act = `<p class="mu-state"><span class="badge ${x.stato === 'si' ? 'done' : x.stato === 'no' ? 'warn' : ''}">${x.stato === 'si' ? icon('check') + ' ' : ''}${MU_STATI[x.stato] || MU_STATI.attesa}</span>
+          <span class="small muted">Livello indicato: ${lvName(x.livello)}</span></p>
+        ${x.stato === 'attesa' ? `<form data-form="mu-level" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
+          <label>Cambia livello${muLevelSelect('livello', x.livello)}</label><button class="btn small">Salva</button></form>` : ''}
+        <button class="btn small" data-action="mu-leave" data-id="${m.id}">Annulla iscrizione</button>`;
+    }
+    return `<article class="card meetup-card">
+      <p class="kicker">${icon('users-group')} Meetup · gioco libero</p>
+      <h3>${esc(m.titolo || 'Meetup')}</h3>
+      <ul class="facts">
+        <li>${icon('calendar')} ${fmtDate(m.data, true)}</li>
+        <li>${icon('clock')} ${m.inizio}–${m.fine}</li>
+        <li>${icon('map-pin')} ${m.campi.map(c => esc(courtName(c))).join(', ')}</li>
+      </ul>
+      ${m.note ? `<p class="mu-note">${esc(m.note)}</p>` : ''}
+      ${act ? `<div class="mu-act">${act}</div>` : ''}
+      ${isAdmin() ? `<div class="actions"><a class="btn" href="#/meetup/${m.id}">${icon('users')} Gestisci iscritti (${n}${ok ? ` · ${ok} confermati` : ''})</a>
+        <button class="btn" data-action="mu-edit" data-id="${m.id}">${icon('pencil')} Modifica</button></div>` : ''}
+    </article>`;
+  }
+
+  function viewMeetups() {
+    const list = S().meetups.slice().sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
+    const cur = list.filter(m => m.data >= todayKey()), past = list.filter(m => m.data < todayKey()).reverse();
+    return `
+      ${sectionHead('<span class="h1">Meetup</span>', isAdmin() ? `<button class="btn primary" data-action="mu-new">${icon('plus')} Nuovo meetup</button>` : '')}
+      <p class="muted">Gioco libero organizzato dal circolo: scegli il meetup, indica il tuo livello e prenota il posto. L’organizzazione conferma la presenza e prepara i gruppi campo per campo.</p>
+      ${me() ? '' : `<div class="notice">${icon('info-circle')} <span>Per partecipare <a href="#/profilo">accedi o registrati</a>.</span></div>`}
+      ${cur.length ? `<div class="grid">${cur.map(meetupCard).join('')}</div>` : empty('Nessun meetup in programma.', 'users-group')}
+      ${past.length && isAdmin() ? `<details class="card mu-past"><summary>Meetup passati (${past.length})</summary><div class="grid">${past.map(meetupCard).join('')}</div></details>` : ''}`;
+  }
+
+  // gestione di un meetup (solo admin): presenze, livelli, campo di ognuno e gruppo di ogni campo
+  function viewMeetup(id) {
+    if (!isAdmin()) return viewMeetups();
+    const m = S().meetups.find(x => x.id === id);
+    if (!m) return `<p><a href="#/meetup">${icon('arrow-left')} Meetup</a></p>` + empty('Meetup non trovato.', 'alert-circle');
+    const list = m.iscr || [], gr = m.gruppi || {};
+    const cnt = k => list.filter(x => (x.stato || 'attesa') === k).length;
+    const rows = list.map(x => {
+      const lv = x.livelloAdmin || muLastAdminLevel(x.uid, m.id) || x.livello;
+      return `<div class="mu-row mu-${x.stato || 'attesa'}">
+        <p class="mu-who"><strong>${esc(userName(x.uid))}</strong> <span class="muted small">livello indicato: ${lvName(x.livello)}</span></p>
+        <div class="mu-fields">
+          <label>Presenza<select name="st_${x.uid}">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
+          <label>Campo<select name="cp_${x.uid}"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}</option>`).join('')}</select></label>
+        </div>
+      </div>`;
+    }).join('');
+    const courts = m.campi.map(c => {
+      const who = list.filter(x => x.stato === 'si' && x.campo === c);
+      return `<div class="card mu-court">
+        <h3>${icon('map-pin')} ${esc(courtName(c))} <span class="muted small">${who.length} giocatori</span></h3>
+        <label>Gruppo<input name="gr_${c}" maxlength="60" value="${esc(gr[c] || '')}" placeholder="Es. Livello 4–5, Gruppo A"></label>
+        ${who.length ? `<ol>${who.map(x => `<li>${esc(userName(x.uid))} <span class="muted small">${lvName(x.livelloAdmin || x.livello)}</span></li>`).join('')}</ol>` : '<p class="muted small">Nessun giocatore assegnato a questo campo.</p>'}
+      </div>`;
+    }).join('');
+    const free = list.filter(x => x.stato === 'si' && !x.campo);
+    return `
+      <p><a href="#/meetup">${icon('arrow-left')} Meetup</a></p>
+      ${sectionHead(`<span class="h1">${esc(m.titolo || 'Meetup')}</span>`, `<button class="btn" data-action="mu-edit" data-id="${m.id}">${icon('pencil')} Modifica</button>`)}
+      <p>${icon('calendar')} ${muWhen(m)} · ${m.campi.map(c => esc(courtName(c))).join(', ')}</p>
+      <form data-form="mu-manage">
+        <input type="hidden" name="id" value="${m.id}">
+        <section class="card">
+          <h2>Iscritti (${list.length})</h2>
+          <p class="muted small">${cnt('si')} confermati · ${cnt('attesa')} in attesa · ${cnt('no')} non confermati${free.length ? ` · <strong>${free.length} confermati senza campo</strong>` : ''}</p>
+          ${list.length ? `<div class="mu-list">${rows}</div>`
+            : '<p class="muted">Ancora nessun iscritto.</p>'}
+        </section>
+        <h2>Campi e gruppi</h2>
+        <div class="grid">${courts}</div>
+        <p class="muted small">Il campo vale solo per chi è confermato. Chi passa a «Confermato» o «Non confermato» riceve un avviso nell’app; campi e gruppi li vede solo l’organizzazione.</p>
+        <p class="form-error" hidden></p>
+        <div class="actions"><button class="btn primary big">${icon('device-floppy')} Salva</button></div>
+      </form>`;
+  }
+
+  function meetupForm(m) {
+    const v = m || { titolo: 'Meetup', data: '', inizio: '18:00', fine: '20:00', campi: S().courts.filter(c => c.visibile).map(c => c.id), note: '' };
+    const opt = sel => muTimes().map(t => `<option ${t === sel ? 'selected' : ''}>${t}</option>`).join('');
+    openDialog(`
+      <form data-form="meetup">
+        <input type="hidden" name="id" value="${m ? m.id : ''}">
+        <h2>${m ? 'Modifica meetup' : 'Nuovo meetup'}</h2>
+        <label>Titolo<input name="titolo" required maxlength="60" value="${esc(v.titolo)}"></label>
+        <div class="row">
+          <label>Giorno${dateField('data', v.data, { required: true, min: todayKey() })}</label>
+          <label>Inizio<select name="inizio">${opt(v.inizio)}</select></label>
+          <label>Fine<select name="fine">${opt(v.fine)}</select></label>
+        </div>
+        <fieldset class="mu-courts"><legend>Campi a disposizione</legend>
+          ${S().courts.map(c => `<label class="check"><input type="checkbox" name="campi" value="${c.id}" ${v.campi.includes(c.id) ? 'checked' : ''}> ${esc(c.nome)}</label>`).join('') || '<p class="muted small">Nessun campo: aggiungili da Admin.</p>'}
+        </fieldset>
+        <label>Note<textarea name="note" rows="2" maxlength="400" placeholder="Es. porta le palline, quota, come si formano i gruppi">${esc(v.note || '')}</textarea></label>
+        <p class="muted small">I campi scelti risultano bloccati nella pagina Prenota per quel giorno e quell’orario.</p>
+        <p class="form-error" hidden></p>
+        <div class="actions">
+          ${m ? `<button type="button" class="btn danger" data-action="mu-delete" data-id="${m.id}">Elimina</button>` : ''}
+          <button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button>
+        </div>
+      </form>`);
+  }
+
   // ---------- profilo e accesso ----------
 
   function viewProfile() {
@@ -2000,7 +2151,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, prenota: viewBook, prenotazioni: viewAdminBookings, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, meetup: viewMeetups, prenota: viewBook, prenotazioni: viewAdminBookings, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
@@ -2033,6 +2184,7 @@ const App = (() => {
     let html;
     if (!Store.ready && page !== 'profilo' && !(page === 'referto' && ['libero', 'amichevole'].includes(parts[1]))) html = loadingView();
     else if (page === 'tornei' && parts[1]) html = viewTournament(parts[1]);
+    else if (page === 'meetup' && parts[1]) html = viewMeetup(parts[1]);
     else if (page === 'referto') html = window.Referto.view(parts);
     else if (page === 'campo') html = viewCampo(parts[1]);
     else html = (VIEWS[page] || viewHome)();
@@ -2324,6 +2476,27 @@ const App = (() => {
       try { await Promise.all(ids.map(playedBookings)); render(); toast('Prenotazioni aggiornate.', 'ok'); } catch (e) { cloudError(e); }
     },
 
+    'mu-new': () => meetupForm(null),
+    'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
+    'mu-delete': d => {
+      const s = S(), m = s.meetups.find(x => x.id === d.id);
+      if (!m || !confirm('Eliminare il meetup? I campi tornano liberi e gli iscritti ricevono un avviso.')) return;
+      (m.iscr || []).filter(x => x.stato !== 'no').forEach(x => window.Cloud.notify(x.uid, `Il meetup del ${muWhen(m)} è stato annullato.`));
+      s.bookings = s.bookings.filter(b => !b.id.startsWith(muBookPrefix(m.id)));
+      s.meetups = s.meetups.filter(x => x.id !== m.id);
+      closeDialog();
+      save();
+      toast('Meetup eliminato.', 'ok');
+      if (location.hash !== '#/meetup') location.hash = '#/meetup';
+    },
+    'mu-leave': d => {
+      const u = me(), m = S().meetups.find(x => x.id === d.id), x = m && muMine(m);
+      if (!x || !confirm('Annullare l’iscrizione al meetup?')) return;
+      m.iscr = m.iscr.filter(y => y !== x);
+      save();
+      if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} ha annullato l’iscrizione al meetup del ${muWhen(m)}.`);
+      toast('Iscrizione annullata.', 'ok');
+    },
     'course-new': () => courseForm(null),
     'course-edit': d => courseForm(S().courses.find(c => c.id === d.id)),
     'course-delete': d => {
@@ -2656,6 +2829,68 @@ const App = (() => {
       save();
       toast('Finale composta.', 'ok');
     },
+    meetup: (v, f) => {
+      const s = S(), campi = [...f.querySelectorAll('input[name=campi]:checked')].map(x => x.value);
+      if (!v.data) return formError(f, 'Indica il giorno.');
+      if (toMin(v.fine) <= toMin(v.inizio)) return formError(f, 'L’orario di fine deve essere dopo quello di inizio.');
+      if (!campi.length) return formError(f, 'Scegli almeno un campo.');
+      const id = v.id || Store.uid('mu'), pre = muBookPrefix(id);
+      // campi già prenotati o bloccati in quella fascia (escluse le righe di questo stesso meetup)
+      const clash = s.bookings.filter(b => b.date === v.data && campi.includes(b.courtId) && !b.id.startsWith(pre) && b.from < v.fine && b.to > v.inizio);
+      if (clash.length) return formError(f, `Questi campi sono già occupati: ${clash.map(b => `${courtName(b.courtId)} ${b.from}–${b.to} (${b.blocked ? b.blocked : userName(b.userId)})`).join('; ')}. Libera quegli slot da Prenota o cambia orario.`);
+      const data = { titolo: v.titolo.trim() || 'Meetup', data: v.data, inizio: v.inizio, fine: v.fine, campi, note: (v.note || '').trim() };
+      let m = s.meetups.find(x => x.id === v.id);
+      if (m) Object.assign(m, data);
+      else { m = Object.assign({ id, iscr: [], gruppi: {} }, data); s.meetups.push(m); }
+      // chi era su un campo tolto dal meetup resta senza campo
+      m.iscr.forEach(x => { if (x.campo && !campi.includes(x.campo)) delete x.campo; });
+      m.gruppi = Object.fromEntries(Object.entries(m.gruppi || {}).filter(([c]) => campi.includes(c)));
+      muSyncBookings(m);
+      closeDialog();
+      save();
+      toast('Meetup salvato: i campi sono bloccati in Prenota.', 'ok');
+      if (!v.id) location.hash = '#/meetup';
+    },
+    'mu-join': v => {
+      const u = me();
+      if (!u) return goProfileForLogin('Accedi o registrati per partecipare ai meetup.');
+      if (needVerified()) return;
+      const m = S().meetups.find(x => x.id === v.id);
+      if (!m || m.data < todayKey()) return toast('Questo meetup non è più disponibile.', 'err');
+      if (muMine(m)) return;
+      const livello = Math.min(5, Math.max(1, Number(v.livello) || 1));
+      m.iscr.push({ mid: m.id, uid: u.id, livello, stato: 'attesa', at: Date.now() });
+      save();
+      if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} si è iscritto al meetup del ${muWhen(m)} (livello ${lvName(livello)}).`);
+      toast('Iscrizione inviata: l’organizzazione ti confermerà la presenza.', 'ok');
+    },
+    'mu-level': v => {
+      const m = S().meetups.find(x => x.id === v.id), x = m && muMine(m);
+      if (!x || x.stato !== 'attesa') return;
+      x.livello = Math.min(5, Math.max(1, Number(v.livello) || x.livello));
+      save();
+      toast('Livello aggiornato.', 'ok');
+    },
+    'mu-manage': (v, f) => {
+      const m = S().meetups.find(x => x.id === v.id);
+      if (!m) return;
+      const avvisi = [];
+      m.iscr.forEach(x => {
+        const st = ['attesa', 'si', 'no'].includes(v['st_' + x.uid]) ? v['st_' + x.uid] : (x.stato || 'attesa');
+        if (st !== (x.stato || 'attesa') && st !== 'attesa') avvisi.push([x.uid, st]);
+        x.stato = st;
+        const lv = Number(v['lv_' + x.uid]);
+        if (lv >= 1 && lv <= 5) x.livelloAdmin = lv;
+        const cp = v['cp_' + x.uid] || '';
+        if (st === 'si' && m.campi.includes(cp)) x.campo = cp; else delete x.campo;
+      });
+      m.gruppi = Object.fromEntries(m.campi.map(c => [c, String(v['gr_' + c] || '').trim().slice(0, 60)]).filter(([, g]) => g));
+      save();
+      avvisi.forEach(([uid, st]) => window.Cloud.notify(uid, st === 'si'
+        ? `La tua presenza al meetup del ${muWhen(m)} è confermata. Ci vediamo in campo!`
+        : `Per il meetup del ${muWhen(m)} la tua presenza non è stata confermata.`));
+      toast(`Meetup salvato${avvisi.length ? ` · ${avvisi.length} ${avvisi.length === 1 ? 'avviso inviato' : 'avvisi inviati'}` : ''}.`, 'ok');
+    },
     course: (v, f) => {
       const s = S();
       const data = {
@@ -2706,8 +2941,8 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave']);
-  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry']);
+  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave']);
+  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level']);
   Object.assign(actions, window.Referto.actions);
   Object.assign(forms, window.Referto.forms);
   Object.keys(window.Referto.actions).forEach(a => PUBLIC.add(a));

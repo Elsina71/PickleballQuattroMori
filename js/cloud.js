@@ -10,6 +10,8 @@
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
+//   meetups/{id}         meetup (gioco libero organizzato dall'admin: giorno, orario, campi, gruppi per campo) — pubblici
+//   meetupIscr/{meetup_utente}  iscrizioni ai meetup (livello dichiarato, stato, livello e campo decisi dall'admin): l'interessato e gli admin
 //   amichevoli/{id}      partite amichevoli (scoresheet libero salvato): le vede chi ha giocato (vis = uid dei soci + chi l'ha creata)
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
@@ -45,9 +47,9 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {} };
+const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {} };
 const loaded = new Set();
-const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries'];
+const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries', 'meetups'];
 
 const refresh = () => window.App && window.App.refresh();
 
@@ -83,6 +85,8 @@ function rebuild() {
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
+  const iscr = Object.values(raw.meetupIscr).sort((a, b) => (a.at || 0) - (b.at || 0));
+  st.meetups = Object.entries(raw.meetups).map(([id, m]) => Object.assign(JSON.parse(m.json), { id, iscr: iscr.filter(x => x.mid === id).map(x => Object.assign({}, x)) }));
   const entries = Object.entries(raw.entries).map(([id, e]) => ({ id, tid: e.tid, p1: e.p1 || null, p2: e.p2 || null, guest: e.guest || null, livello: e.livello || null }))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   st.tournaments = Object.entries(raw.tournaments).map(([id, t]) => Logic.normalize(Object.assign(JSON.parse(t.json), {
@@ -122,6 +126,7 @@ listen('courses', collection(db, 'courses'), s => { raw.courses = byId(s); });
 listen('enrollments', collection(db, 'enrollments'), s => { raw.enrollments = byId(s); });
 listen('tournaments', collection(db, 'tournaments'), s => { raw.tournaments = byId(s); });
 listen('entries', collection(db, 'entries'), s => { raw.entries = byId(s); });
+listen('meetups', collection(db, 'meetups'), s => { raw.meetups = byId(s); });
 // Prenotazioni: solo da ieri in avanti (quelle passate non servono e non si scaricano).
 const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('sv'); })();
 listen('bookings', query(collection(db, 'bookings'), where('date', '>=', yesterday)), s => { raw.bookings = byId(s); });
@@ -138,6 +143,7 @@ onAuthStateChanged(auth, async u => {
   raw.tourAdmins = new Set();
   raw.notifiche = {};
   raw.amichevoli = {};
+  raw.meetupIscr = {};
   raw.scorers = {}; scorer = null;
   allUsers = false;
   isTourAdmin = false;
@@ -153,6 +159,7 @@ onAuthStateChanged(auth, async u => {
       privUnsubs.push(listen('admins', collection(db, 'admins'), s => { raw.admins = new Set(s.docs.map(d => d.id)); }));
       privUnsubs.push(listen('tourAdmins', collection(db, 'tourAdmins'), s => { raw.tourAdmins = new Set(s.docs.map(d => d.id)); }));
       privUnsubs.push(listen('scorers', collection(db, 'scorers'), s => { raw.scorers = byId(s); }));
+      privUnsubs.push(listen('meetupIscr', collection(db, 'meetupIscr'), s => { raw.meetupIscr = byId(s); }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
     } else {
       try { isTourAdmin = (await getDoc(doc(db, 'tourAdmins', u.uid))).exists(); } catch (e) { isTourAdmin = false; }
@@ -164,6 +171,7 @@ onAuthStateChanged(auth, async u => {
         if (s.exists() && u.emailVerified && !s.data().verificata) updateDoc(doc(db, 'users', u.uid), { verificata: true }).catch(() => {});
       }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', '==', u.uid)), s => { raw.notifiche = byId(s); }));
+      privUnsubs.push(listen('meetupIscr', query(collection(db, 'meetupIscr'), where('uid', '==', u.uid)), s => { raw.meetupIscr = byId(s); }));
     }
   }
   rebuild();
@@ -221,7 +229,7 @@ const updateScorer = (id, patch) => updateDoc(doc(db, 'scorers', id), patch);
 const deleteScorer = id => deleteDoc(doc(db, 'scorers', id));
 
 function shapes(st) {
-  const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {} };
+  const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, meetups: {}, meetupIscr: {} };
   d.data.settings = { json: JSON.stringify({ settings: st.settings, courts: st.courts, categories: st.categories }) };
   d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
@@ -243,6 +251,16 @@ function shapes(st) {
     const { id, iscritti, ...rest } = c;
     d.courses[id] = { json: JSON.stringify(rest) };
     iscritti.forEach(uid => { d.enrollments[`${id}_${uid}`] = { courseId: id, userId: uid }; });
+  });
+  (st.meetups || []).forEach(m => {
+    const { id, iscr, ...rest } = m;
+    d.meetups[id] = { json: JSON.stringify(rest), data: rest.data || '' };
+    (iscr || []).forEach(x => {
+      const doc = { mid: id, uid: x.uid, livello: Number(x.livello) || 1, stato: x.stato || 'attesa', at: x.at || 0 };
+      if (x.livelloAdmin) doc.livelloAdmin = Number(x.livelloAdmin);
+      if (x.campo) doc.campo = x.campo;
+      d.meetupIscr[`${id}_${x.uid}`] = doc;
+    });
   });
   st.tournaments.forEach(t => {
     const { entries, ...rest } = t;

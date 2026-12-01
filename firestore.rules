@@ -94,6 +94,30 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.to == request.auth.uid || isAdmin());
     }
 
+    // Meetup (gioco libero organizzato dall'admin): pubblici; li crea e modifica solo l'admin.
+    match /meetups/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // Iscrizioni ai meetup: le vede solo l'interessato (e gli admin). Ci si iscrive da soli, "in attesa",
+    // con il proprio livello; finché si è in attesa si può cambiare il livello. Conferma, livello e campo li decide l'admin.
+    match /meetupIscr/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+      allow create: if verified()
+        && data().keys().hasOnly(['mid', 'uid', 'livello', 'stato', 'at'])
+        && data().uid == request.auth.uid
+        && id == data().mid + '_' + request.auth.uid
+        && data().stato == 'attesa'
+        && data().livello in [1, 2, 3, 4, 5]
+        && data().at is number
+        && exists(/databases/$(database)/documents/meetups/$(data().mid));
+      allow update: if verified() && resource.data.uid == request.auth.uid && resource.data.stato == 'attesa'
+        && data().diff(resource.data).affectedKeys().hasOnly(['livello'])
+        && data().livello in [1, 2, 3, 4, 5];
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     match /courses/{id} {
       allow read: if true;
       allow write: if isAdmin();
