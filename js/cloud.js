@@ -10,6 +10,9 @@
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
+//   partite/{id}         «Cerca partita»: partite aperte dai soci (giorno, ora, campo, quanti ne mancano, livelli, genere,
+//                        accettati); le vedono i soci collegati. Il campo si prenota solo quando la partita è completa o chiusa.
+//   partiteRisp/{partita_utente}  proposte per una partita: le vedono chi si propone e chi ha aperto la partita
 //   archivio/{a01…}      tornei conclusi da più di 3 mesi, con le loro iscrizioni, raccolti in pochi documenti
 //                        (si leggono con poche letture invece di una per torneo e una per iscrizione)
 //   meetups/{id}         meetup (gioco libero organizzato dall'admin: giorno, orario, campi, gruppi per campo) — pubblici
@@ -53,7 +56,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {}, archivio: {} };
+const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {}, archivio: {}, partite: {}, prMie: {}, prMiePartite: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries', 'meetups', 'archivio'];
 
@@ -99,6 +102,12 @@ function rebuild() {
   st.tournaments = Object.entries(raw.tournaments).map(([id, t]) => Logic.normalize(Object.assign(JSON.parse(t.json), {
     id, entries: entries.filter(e => e.tid === id).map(({ tid, ...e }) => e)
   })));
+  // Cerca partita: partite e proposte (le mie e quelle per le partite che ho aperto)
+  const risp = Object.assign({}, raw.prMie, raw.prMiePartite);
+  st.partite = Object.entries(raw.partite).map(([id, p]) => Object.assign({}, p, {
+    id, livelli: (p.livelli || []).slice(), accettati: (p.accettati || []).slice(),
+    risp: Object.values(risp).filter(x => x.pid === id).sort((a, b) => (a.at || 0) - (b.at || 0)).map(x => Object.assign({}, x))
+  }));
   // tornei in archivio (se lo stesso torneo è anche tra quelli "vivi", vale quello vivo)
   const vivi = new Set(st.tournaments.map(t => t.id));
   Object.keys(raw.archivio).sort().forEach(k => {
@@ -167,6 +176,7 @@ onAuthStateChanged(auth, async u => {
   raw.notifiche = {};
   raw.amichevoli = {};
   raw.meetupIscr = {};
+  raw.partite = {}; raw.prMie = {}; raw.prMiePartite = {};
   raw.scorers = {}; scorer = null;
   allUsers = false;
   isTourAdmin = false;
@@ -175,6 +185,10 @@ onAuthStateChanged(auth, async u => {
     if (!isAdmin) {
       try { isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists(); } catch (e) { isAdmin = false; }
     }
+    // Cerca partita: le partite da ieri in avanti, le mie proposte e quelle per le mie partite
+    privUnsubs.push(listen('partite', query(collection(db, 'partite'), where('data', '>=', yesterday)), s => { raw.partite = byId(s); }));
+    privUnsubs.push(listen('prMie', query(collection(db, 'partiteRisp'), where('uid', '==', u.uid)), s => { raw.prMie = byId(s); }));
+    privUnsubs.push(listen('prMiePartite', query(collection(db, 'partiteRisp'), where('owner', '==', u.uid)), s => { raw.prMiePartite = byId(s); }));
     // partite amichevoli in cui l'utente ha giocato (o che ha creato)
     privUnsubs.push(onSnapshot(query(collection(db, 'amichevoli'), where('vis', 'array-contains', u.uid)), s => { raw.amichevoli = byId(s); rebuild(); refresh(); }, onError));
     if (isAdmin) {
@@ -252,7 +266,7 @@ const updateScorer = (id, patch) => updateDoc(doc(db, 'scorers', id), patch);
 const deleteScorer = id => deleteDoc(doc(db, 'scorers', id));
 
 function shapes(st) {
-  const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, meetups: {}, meetupIscr: {} };
+  const d = { data: {}, players: {}, users: {}, admins: {}, tourAdmins: {}, bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, meetups: {}, meetupIscr: {}, partite: {}, partiteRisp: {} };
   d.data.settings = { json: JSON.stringify({ settings: st.settings, courts: st.courts, categories: st.categories }) };
   d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
@@ -296,6 +310,17 @@ function shapes(st) {
       if (x.ok) { doc.ok = true; doc.okAt = Number(x.okAt) || 0; }
       d.meetupIscr[`${id}_${x.uid}`] = doc;
     });
+  });
+  (st.partite || []).forEach(p => {
+    const { id, risp, ...rest } = p;
+    const doc = { by: rest.by, data: rest.data, inizio: rest.inizio, fine: rest.fine, campo: rest.campo, mancano: Number(rest.mancano) || 1,
+      livelli: (rest.livelli || []).map(Number), tipo: rest.tipo === 'singolo' ? 'singolo' : 'doppio',
+      cerco: { M: Number((rest.cerco || {}).M) || 0, F: Number((rest.cerco || {}).F) || 0, X: rest.cerco ? Number(rest.cerco.X) || 0 : Number(rest.mancano) || 1 }, note: rest.note || '', stato: rest.stato || 'aperta',
+      accettati: (rest.accettati || []).slice(), creato: Number(rest.creato) || 0 };
+    if (rest.avviso) doc.avviso = rest.avviso;
+    if (rest.bookingId) doc.bookingId = rest.bookingId;
+    d.partite[id] = doc;
+    (risp || []).forEach(x => { d.partiteRisp[`${id}_${x.uid}`] = { pid: id, uid: x.uid, owner: rest.by, stato: x.stato || 'attesa', at: Number(x.at) || 0 }; });
   });
   const arch = [];
   st.tournaments.forEach(t => {

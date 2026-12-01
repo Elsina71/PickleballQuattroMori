@@ -144,6 +144,42 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/meetups/$(resource.data.mid)).data.get('limite', 0) == 0);
     }
 
+    // Cerca partita: un socio apre una partita (giorno, ora, campo, quanti ne mancano, livelli, genere);
+    // gli altri si propongono e chi l'ha aperta accetta o rifiuta. Le vedono solo i soci collegati.
+    // chi si cerca: uomini (M), donne (F), indifferente (X); singolare 1 giocatore, doppio da 1 a 3
+    function validCerco(d) {
+      return d.tipo in ['singolo', 'doppio'] && d.cerco is map && d.cerco.keys().hasOnly(['M', 'F', 'X'])
+        && d.cerco.M is int && d.cerco.F is int && d.cerco.X is int && d.cerco.M >= 0 && d.cerco.F >= 0 && d.cerco.X >= 0
+        && d.mancano == d.cerco.M + d.cerco.F + d.cerco.X && d.mancano >= 1 && d.mancano <= (d.tipo == 'singolo' ? 1 : 3)
+        && d.livelli is list && d.livelli.size() <= 5;
+    }
+    match /partite/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+      allow create: if verified() && data().by == request.auth.uid && data().stato == 'aperta'
+        && data().keys().hasOnly(['by', 'data', 'inizio', 'fine', 'campo', 'mancano', 'livelli', 'tipo', 'cerco', 'note', 'stato', 'accettati', 'creato'])
+        && data().accettati.size() == 0 && validCerco(data())
+        && data().livelli is list && data().livelli.size() <= 5 && shortText(data().note, 300);
+      allow update: if signedIn() && resource.data.by == request.auth.uid && data().by == resource.data.by
+        && data().keys().hasOnly(['by', 'data', 'inizio', 'fine', 'campo', 'mancano', 'livelli', 'tipo', 'cerco', 'note', 'stato', 'accettati', 'creato', 'avviso', 'bookingId'])
+        && data().stato in ['aperta', 'pronta', 'prenotata'] && validCerco(data()) && data().accettati.size() <= data().mancano;
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+    }
+    // proposte: le vedono chi si propone e chi ha aperto la partita; accettare o rifiutare spetta a chi l'ha aperta
+    match /partiteRisp/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.owner == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+      allow create: if verified() && data().uid == request.auth.uid && id == data().pid + '_' + request.auth.uid
+        && data().keys().hasOnly(['pid', 'uid', 'owner', 'stato', 'at']) && data().stato == 'attesa' && data().owner != request.auth.uid
+        && get(/databases/$(database)/documents/partite/$(data().pid)).data.by == data().owner
+        && get(/databases/$(database)/documents/partite/$(data().pid)).data.stato == 'aperta'
+        && (get(/databases/$(database)/documents/partite/$(data().pid)).data.cerco.X > 0
+          || get(/databases/$(database)/documents/partite/$(data().pid)).data.cerco.get(get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('sesso', ''), 0) > 0);
+      allow update: if signedIn() && resource.data.owner == request.auth.uid
+        && data().diff(resource.data).affectedKeys().hasOnly(['stato']) && data().stato in ['attesa', 'si', 'no'];
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.owner == request.auth.uid);
+    }
+
     // Codici personali di accesso: li legge e scrive solo il server (functions/).
     match /codici/{id} { allow read, write: if false; }
     match /codiciUtente/{id} { allow read, write: if false; }

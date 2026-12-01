@@ -389,6 +389,7 @@ const App = (() => {
         Tocca gli slot per spostarla o cambiarne la durata.</p>` : ''}
       <dl class="summary">
         <dt>Campo</dt><dd>${esc(courtName(sel.courtId))}</dd>
+        ${courtAddr(sel.courtId) ? `<dt>Dove</dt><dd><a href="${mapsUrl(courtAddr(sel.courtId))}" target="_blank" rel="noopener">${icon('map-pin')} ${esc(courtAddr(sel.courtId))}</a></dd>` : ''}
         <dt>Giorno</dt><dd>${fmtDate(sel.date, true)}</dd>
         <dt>Orario</dt><dd><strong>${sel.from} – ${sel.to}</strong></dd>
         <dt>Durata</dt><dd>${durata(sel.from, sel.to)}</dd>
@@ -434,6 +435,7 @@ const App = (() => {
       const h = courtHours(c, d);
       const head = `<div class="court-head"><h3>${esc(c.nome)}${!c.visibile ? ' <span class="badge">nascosto</span>' : ''}</h3>
         <span class="muted small">${h ? `aperto ${h.apre}–${h.chiude} · <strong>${freeHours(c)} h libere</strong>` : 'chiuso in questa giornata'}</span>
+        ${c.indirizzo ? `<a class="small court-addr" href="${mapsUrl(c.indirizzo)}" target="_blank" rel="noopener">${icon('map-pin')} ${esc(c.indirizzo)}</a>` : ''}
         </div>`;
       if (!h || !rows.some(t => t >= h.apre && t < h.chiude)) return `<section class="card court-box closed">${head}${h ? `<p class="muted small">${band !== 'tutto' ? 'Nessun orario di questo campo in questa fascia.' : 'Per oggi gli orari di questo campo sono terminati.'}</p>` : ''}</section>`;
       // Stessa scala oraria per tutti i campi (slot della stessa larghezza, orari allineati in colonna).
@@ -632,7 +634,7 @@ const App = (() => {
     return `<form data-form="court" class="court-form"><input type="hidden" name="id" value="${c.id}">
       <div class="row"><label>Nome del campo<input name="nome" value="${esc(c.nome)}" required></label>
         <label class="check"><input type="checkbox" name="visibile" ${c.visibile ? 'checked' : ''}> Visibile e prenotabile</label></div>
-      <label>Indirizzo (facoltativo: compare nei meetup con il collegamento a Google Maps)<input name="indirizzo" maxlength="120" value="${esc(c.indirizzo || '')}" placeholder="Es. Via Turati 10, Cagliari"></label>
+      <label>Indirizzo (facoltativo: compare in Prenota e nei meetup con il collegamento a Google Maps)<input name="indirizzo" maxlength="120" value="${esc(c.indirizzo || '')}" placeholder="Es. Via Turati 10, Cagliari"></label>
       <table class="hours"><thead><tr><th>Giorno</th><th>Aperto</th><th>Dalle</th><th>Alle</th></tr></thead><tbody>
       ${[1, 2, 3, 4, 5, 6, 7].map(dd => { const o = c.orari[dd]; return `<tr><td>${DAYS[dd]}</td>
         <td><input type="checkbox" name="aperto${dd}" ${o.aperto ? 'checked' : ''} aria-label="${DAYS[dd]} aperto"></td>
@@ -1831,6 +1833,7 @@ const App = (() => {
     m.campi.forEach(c => s.bookings.push({ id: pre + c, courtId: c, date: m.data, from: m.inizio, to: m.fine, userId: null, blocked: muLabel(m) }));
   }
 
+  const MU_TIPO = { doppio: 'Doppio', singolo: 'Singolare', entrambi: 'Singolare e doppio' };
   function meetupCard(m) {
     const u = me(), x = muMine(m), past = m.data < todayKey();
     const n = (m.iscr || []).length, ok = (m.iscr || []).filter(y => y.stato === 'si').length;
@@ -1855,6 +1858,7 @@ const App = (() => {
         <li>${icon('calendar')} ${fmtDate(m.data, true)}</li>
         <li>${icon('clock')} ${m.inizio}–${m.fine}</li>
         <li>${icon('layout-grid')} ${m.campi.map(c => esc(courtName(c))).join(', ')}</li>
+        <li>${icon('users')} ${MU_TIPO[m.tipo] || MU_TIPO.doppio}</li>
         ${muPlaces(m).map(a => `<li>${icon('map-pin')} <a href="${mapsUrl(a)}" target="_blank" rel="noopener">${esc(a)}</a></li>`).join('')}
       </ul>
       ${m.note ? `<p class="mu-note">${esc(m.note)}</p>` : ''}
@@ -1942,9 +1946,12 @@ const App = (() => {
           <label>Inizio<select name="inizio">${opt(v.inizio)}</select></label>
           <label>Fine<select name="fine">${opt(v.fine)}</select></label>
         </div>
+        <label>Si gioca<select name="tipo">${Object.entries(MU_TIPO).map(([k, l]) => `<option value="${k}" ${(v.tipo || 'doppio') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <fieldset class="mu-courts"><legend>Campi a disposizione</legend>
           ${S().courts.map(c => `<label class="check"><input type="checkbox" name="campi" value="${c.id}" ${v.campi.includes(c.id) ? 'checked' : ''}> ${esc(c.nome)}</label>`).join('') || '<p class="muted small">Nessun campo: aggiungili da Admin.</p>'}
         </fieldset>
+        ${m ? '' : `<label>Ripeti<select name="ripeti">${[[1, 'Solo questa volta'], ...[2, 3, 4, 5, 6, 8, 10, 12].map(n => [n, `Ogni settimana, per ${n} settimane`])].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <p class="muted small">Con la ripetizione si creano più meetup uguali, uno per settimana, ognuno con le sue iscrizioni (si possono poi modificare uno per uno).</p>`}
         <label>I giocatori possono cancellare la presenza fino a<select name="disdettaOre">${[[0, 'l’inizio del meetup'], [1, '1 ora prima'], [2, '2 ore prima'], [3, '3 ore prima'], [6, '6 ore prima'], [12, '12 ore prima'], [24, '24 ore prima'], [48, '48 ore prima']].map(([k, l]) => `<option value="${k}" ${Number(v.disdettaOre == null ? 12 : v.disdettaOre) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <p class="muted small">Dopo questo limite, chi vuole cancellarsi viene invitato a contattare l’organizzatore (e l’admin riceve un avviso).</p>
         <label>Note<textarea name="note" rows="2" maxlength="400" placeholder="Es. porta le palline, quota, come si formano i gruppi">${esc(v.note || '')}</textarea></label>
@@ -1954,6 +1961,155 @@ const App = (() => {
           ${m ? `<button type="button" class="btn danger" data-action="mu-delete" data-id="${m.id}">Elimina</button>` : ''}
           <button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">Salva</button>
         </div>
+      </form>`);
+  }
+
+  // ---------- cerca partita ----------
+  // Un socio apre una partita: giorno, ora, campo, singolare o doppio, chi cerca (uomini, donne o indifferente, in qualsiasi combinazione) e livelli. Gli altri si propongono;
+  // chi l'ha aperta accetta o rifiuta (chi è rifiutato vede solo «Partita non ancora confermata»). Il campo NON si blocca subito:
+  // si prenota quando la partita è completa o chi l'ha aperta la chiude («Gara chiusa»). Se nel frattempo è occupato, si sceglie altro.
+  const PM_TIPO = { doppio: 'Doppio', singolo: 'Singolare' };
+  // chi si cerca: { M: uomini, F: donne, X: indifferente } — qualsiasi combinazione (es. 1 uomo e 2 donne)
+  const pmCerco = p => (p.cerco && typeof p.cerco === 'object' ? { M: Number(p.cerco.M) || 0, F: Number(p.cerco.F) || 0, X: Number(p.cerco.X) || 0 } : { M: 0, F: 0, X: Number(p.mancano) || 1 });
+  const sexOf = uid => (S().users.find(z => z.id === uid) || {}).sesso;
+  // posti ancora liberi, tolti gli accettati (prima nel posto del loro sesso, poi in quello «indifferente»)
+  function pmSlots(p) {
+    const r = pmCerco(p);
+    (p.accettati || []).forEach(uid => { const g = sexOf(uid); if (r[g] > 0) r[g]--; else if (r.X > 0) r.X--; });
+    return r;
+  }
+  const pmFits = (r, g) => r.X > 0 || (g && r[g] > 0);
+  const pmCercoText = r => {
+    const parts = [];
+    if (r.M) parts.push(`${r.M} ${r.M === 1 ? 'uomo' : 'uomini'}`);
+    if (r.F) parts.push(`${r.F} ${r.F === 1 ? 'donna' : 'donne'}`);
+    if (r.X) parts.push(`${r.X} ${r.X === 1 ? 'giocatore' : 'giocatori'}${parts.length ? ' (uomo o donna)' : ''}`);
+    return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' e ' + parts[parts.length - 1] : (parts[0] || 'nessuno');
+  };
+  const pmLivelli = p => (p.livelli && p.livelli.length ? p.livelli.slice().sort().map(n => `${n} · ${Logic.LIVELLI[n]}`).join(', ') : 'Qualsiasi livello');
+  const pmWhen = p => `${fmtDate(p.data, true)}, ${p.inizio}–${p.fine}`;
+  const pmLeft = p => { const r = pmSlots(p); return r.M + r.F + r.X; };
+  const pmMine = p => { const u = me(); return u ? (p.risp || []).find(x => x.uid === u.id) : null; };
+  const pmPast = p => isPast(p.data, p.fine);
+  const pmBookId = p => 'pm' + p.id;
+  function pmBook(p) {
+    // prenotazione del campo a nome di chi ha aperto la partita, con gli accettati come compagni (contano per i punti)
+    const s = S();
+    if (!selFree(p.campo, p.data, p.inizio, p.fine, pmBookId(p))) {
+      p.stato = 'pronta'; p.avviso = 'occupato';
+      return false;
+    }
+    s.bookings = s.bookings.filter(b => b.id !== pmBookId(p));
+    s.bookings.push({ id: pmBookId(p), courtId: p.campo, date: p.data, from: p.inizio, to: p.fine, userId: p.by, blocked: '', soci: p.accettati.slice(0, 3) });
+    p.stato = 'prenotata'; p.bookingId = pmBookId(p); delete p.avviso;
+    return true;
+  }
+  // partita completa o chiusa: si prenota il campo, si avvisano accettati e non accettati
+  function pmClose(p) {
+    const ok = pmBook(p);
+    save();
+    const dove = `${courtName(p.campo)}${courtAddr(p.campo) ? ` in ${courtAddr(p.campo)}` : ''}`;
+    if (ok) {
+      p.accettati.forEach(uid => window.Cloud.notify(uid, `Partita confermata! Si gioca ${pmWhen(p)} nel campo ${dove}. Il campo è prenotato.`, '#/partite'));
+      (p.risp || []).filter(x => x.stato !== 'si').forEach(x => window.Cloud.notify(x.uid, `Mi spiace, la gara del ${pmWhen(p)} ha già raggiunto il numero dei giocatori richiesti.`, '#/partite'));
+      toast(`Gara chiusa: campo ${courtName(p.campo)} prenotato per ${pmWhen(p)}.`, 'ok');
+    } else toast(`La partita è pronta, ma il campo ${courtName(p.campo)} alle ${p.inizio} è già occupato: scegli un altro campo o orario qui sotto.`, 'err');
+  }
+
+  function partitaCard(p) {
+    const u = me(), mine = u && p.by === u.id, x = pmMine(p), left = pmLeft(p);
+    const slots = pmSlots(p), sexOk = !!u && pmFits(slots, u.sesso);
+    const lvlOk = !p.livelli || !p.livelli.length || (u && p.livelli.map(Number).includes(Number(u.livello)));
+    const giocano = [p.by, ...(p.accettati || [])].map(id => esc(userName(id))).join(', ');
+    const statoTxt = p.stato === 'prenotata' ? `<span class="badge done">${icon('circle-check')} Gara chiusa · campo prenotato</span>`
+      : p.stato === 'pronta' ? '<span class="badge warn">Gara chiusa · campo da scegliere</span>'
+      : `<span class="badge live">Cercano ${pmCercoText(slots)}</span>`;
+    let act = '';
+    if (!pmPast(p)) {
+      if (mine) {
+        const prop = (p.risp || []).filter(y => y.stato !== 'si');
+        act = `${p.stato === 'aperta' ? `<div class="pm-props"><h4>Proposte (${prop.length})</h4>
+            ${prop.length ? prop.map(y => `<div class="pm-prop"><span>${esc(userName(y.uid))} <span class="muted small">${lvName((S().users.find(z => z.id === y.uid) || {}).livello)}</span>${y.stato === 'no' ? ' <span class="badge">rifiutato</span>' : ''}</span>
+              <span class="actions tight">${y.stato !== 'no' ? `<button class="btn small primary" data-action="pm-accept" data-id="${p.id}" data-user="${y.uid}" ${pmFits(slots, sexOf(y.uid)) ? '' : 'disabled title="Non c’è più un posto per questo giocatore"'}>${icon('check')} Accetta</button>
+                <button class="btn small" data-action="pm-reject" data-id="${p.id}" data-user="${y.uid}">Rifiuta</button>` : ''}</span></div>`).join('') : '<p class="muted small">Ancora nessuna proposta.</p>'}
+            ${(p.accettati || []).length ? `<p class="small">Accettati: ${(p.accettati || []).map(id => `${esc(userName(id))} <button class="link" data-action="pm-drop" data-id="${p.id}" data-user="${id}" aria-label="Togli">×</button>`).join(', ')}</p>` : ''}</div>
+          <div class="actions"><button class="btn primary" data-action="pm-close" data-id="${p.id}" ${(p.accettati || []).length ? '' : 'disabled'}>${icon('lock')} Gara chiusa: si gioca</button>
+            <button class="btn" data-action="pm-edit" data-id="${p.id}">${icon('pencil')} Modifica</button></div>` : ''}
+          ${p.stato === 'pronta' ? `<div class="notice warn-box">${icon('alert-triangle')} <span>Il campo <strong>${esc(courtName(p.campo))}</strong> alle ${p.inizio} è già occupato: scegli un altro campo o orario e premi «Prenota ora».</span></div>
+            <div class="actions"><button class="btn primary" data-action="pm-edit" data-id="${p.id}">${icon('calendar-plus')} Scegli campo e orario</button></div>` : ''}
+          <div class="actions"><button class="btn small danger" data-action="pm-cancel" data-id="${p.id}">${icon('trash')} Annulla la partita</button></div>`;
+      } else if (!u) act = `<a class="btn primary" href="#/profilo">${icon('login-2')} Accedi per proporti</a>`;
+      else if (x) {
+        const closed = p.stato !== 'aperta';
+        act = x.stato === 'si' ? `<p><span class="badge done mu-ok">${icon('circle-check')} Sei in partita!</span></p>
+            <p class="muted small">Se non puoi più venire, avvisa ${esc(userName(p.by))}.</p>`
+          : closed ? `<p class="pm-sorry">Mi spiace, la gara ha già raggiunto il numero dei giocatori richiesti.</p>`
+          : `<p><span class="badge">Partita non ancora confermata</span></p><button class="btn small" data-action="pm-withdraw" data-id="${p.id}">Ritira la proposta</button>`;
+      } else if (p.stato === 'aperta') {
+        act = !sexOk ? `<p class="muted small">Questa partita cerca ${pmCercoText(slots)}: non c’è un posto adatto a te.</p>`
+          : `${!lvlOk ? `<p class="muted small">${icon('info-circle')} Il tuo livello ${u.livello ? `(${lvName(u.livello)})` : '(non indicato nel profilo)'} non è tra quelli richiesti: puoi proporti lo stesso, decide chi ha aperto la partita.</p>` : ''}
+            <button class="btn primary" data-action="pm-join" data-id="${p.id}">${icon('hand-stop')} Mi propongo</button>`;
+      }
+    }
+    return `<article class="card partita-card">
+      <p class="kicker">${icon('users-plus')} Partita di ${esc(userName(p.by))}</p>
+      <p>${statoTxt}</p>
+      <ul class="facts">
+        <li>${icon('calendar')} ${fmtDate(p.data, true)}</li>
+        <li>${icon('clock')} ${p.inizio}–${p.fine}</li>
+        <li>${icon('layout-grid')} ${esc(courtName(p.campo))}</li>
+        ${courtAddr(p.campo) ? `<li>${icon('map-pin')} <a href="${mapsUrl(courtAddr(p.campo))}" target="_blank" rel="noopener">${esc(courtAddr(p.campo))}</a></li>` : ''}
+        <li>${icon('chart-bar')} ${pmLivelli(p)}</li>
+        <li>${icon('users')} ${PM_TIPO[p.tipo] || 'Doppio'} · si cercano ${pmCercoText(pmCerco(p))}</li>
+      </ul>
+      ${p.note ? `<p class="mu-note">${esc(p.note)}</p>` : ''}
+      <p class="small">Giocano: ${giocano}</p>
+      ${act ? `<div class="mu-act">${act}</div>` : ''}
+    </article>`;
+  }
+
+  function viewPartite() {
+    const u = me();
+    if (!u) return `${sectionHead('<span class="h1">Cerca partita</span>')}<div class="notice">${icon('info-circle')} <span>Per cercare o creare una partita <a href="#/profilo">accedi o registrati</a>.</span></div>`;
+    const list = (S().partite || []).filter(p => !pmPast(p)).sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
+    const mie = list.filter(p => p.by === u.id), proposte = list.filter(p => p.by !== u.id && pmMine(p));
+    const aperte = list.filter(p => p.by !== u.id && !pmMine(p) && p.stato === 'aperta');
+    return `
+      ${sectionHead('<span class="h1">Cerca partita</span>', `<button class="btn primary" data-action="pm-new">${icon('plus')} Crea una partita</button>`)}
+      <p class="muted">Apri una partita e trova i compagni, oppure proponiti a quelle degli altri soci. Il campo si prenota da solo quando la partita è completa (o quando chi l’ha aperta la chiude).</p>
+      ${mie.length ? `<section>${sectionHead('Le mie partite')}<div class="grid">${mie.map(partitaCard).join('')}</div></section>` : ''}
+      ${proposte.length ? `<section>${sectionHead('Mi sono proposto')}<div class="grid">${proposte.map(partitaCard).join('')}</div></section>` : ''}
+      <section>${sectionHead('Partite che cercano giocatori')}
+        ${aperte.length ? `<div class="grid">${aperte.map(partitaCard).join('')}</div>` : empty('Nessuna partita aperta in questo momento: creane una tu!', 'users-plus')}</section>`;
+  }
+
+  function partitaForm(p) {
+    const v = p || { data: '', inizio: '18:00', fine: '19:30', campo: (S().courts.find(c => c.visibile) || {}).id, tipo: 'doppio', cerco: { M: 0, F: 0, X: 3 }, livelli: [], note: '' };
+    const c0 = pmCerco(v), lock = p && (p.accettati || []).length ? 'disabled' : '';
+    const num = (name, val) => `<select name="${name}" ${lock}>${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === val ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    const opt = sel => muTimes().map(t => `<option ${t === sel ? 'selected' : ''}>${t}</option>`).join('');
+    openDialog(`
+      <form data-form="partita">
+        <input type="hidden" name="id" value="${p ? p.id : ''}">
+        <h2>${p ? 'Modifica la partita' : 'Crea una partita'}</h2>
+        <div class="row">
+          <label>Giorno${dateField('data', v.data, { required: true, min: todayKey() })}</label>
+          <label>Inizio<select name="inizio">${opt(v.inizio)}</select></label>
+          <label>Fine<select name="fine">${opt(v.fine)}</select></label>
+        </div>
+        <label>Campo<select name="campo">${S().courts.filter(c => c.visibile).map(c => `<option value="${c.id}" ${c.id === v.campo ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
+        <label>Si gioca<select name="tipo" ${lock}>${Object.entries(PM_TIPO).map(([k, l]) => `<option value="${k}" ${(v.tipo || 'doppio') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <fieldset class="mu-courts"><legend>Chi cerchi</legend>
+          <div class="row"><label>Uomini${num('cM', c0.M)}</label><label>Donne${num('cF', c0.F)}</label><label>Indifferente${num('cX', c0.X)}</label></div>
+          <p class="muted small">Qualsiasi combinazione: es. 1 uomo e 2 donne. Singolare: 1 giocatore; doppio: fino a 3 (se hai già un compagno, cercane 2).</p>
+        </fieldset>
+        <fieldset class="mu-courts"><legend>Livello (nessuno spuntato = qualsiasi livello)</legend>
+          ${Object.entries(Logic.LIVELLI).map(([k, l]) => `<label class="check"><input type="checkbox" name="livelli" value="${k}" ${(v.livelli || []).map(Number).includes(Number(k)) ? 'checked' : ''}> ${k} · ${l}</label>`).join('')}
+        </fieldset>
+        <label>Note<textarea name="note" rows="2" maxlength="300" placeholder="Es. partita tranquilla, porto io le palline">${esc(v.note || '')}</textarea></label>
+        <p class="muted small">Il campo non si blocca adesso: si prenota da solo quando hai trovato tutti i giocatori o quando chiudi la gara.</p>
+        <p class="form-error" hidden></p>
+        <div class="actions"><button type="button" class="btn" data-action="close-dialog">Annulla</button><button class="btn primary">${p && p.stato === 'pronta' ? 'Salva e prenota ora' : 'Salva'}</button></div>
       </form>`);
   }
 
@@ -2358,7 +2514,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, meetup: viewMeetups, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, meetup: viewMeetups, partite: viewPartite, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
@@ -2709,6 +2865,59 @@ const App = (() => {
       x.ok = true; x.okAt = Date.now();
       save();
       toast('Grazie! Hai confermato che ci sarai.', 'ok');
+    },
+    'pm-new': () => { if (!me()) return goProfileForLogin('Accedi per creare una partita.'); if (needVerified()) return; partitaForm(null); },
+    'pm-edit': d => partitaForm(S().partite.find(p => p.id === d.id)),
+    'pm-join': d => {
+      const u = me(), p = S().partite.find(x => x.id === d.id);
+      if (!u) return goProfileForLogin('Accedi per proporti.');
+      if (needVerified() || !p || p.stato !== 'aperta' || pmMine(p) || p.by === u.id) return;
+      p.risp.push({ pid: p.id, uid: u.id, owner: p.by, stato: 'attesa', at: Date.now() });
+      save();
+      window.Cloud.notify(p.by, `${u.nome} ${u.cognome} si è proposto per la tua partita del ${pmWhen(p)}.`, '#/partite');
+      toast('Proposta inviata: ti avvisiamo appena viene confermata.', 'ok');
+    },
+    'pm-withdraw': d => {
+      const p = S().partite.find(x => x.id === d.id), x = p && pmMine(p);
+      if (!x || x.stato === 'si' || !confirm('Ritirare la proposta?')) return;
+      p.risp = p.risp.filter(y => y !== x);
+      save();
+    },
+    'pm-accept': d => {
+      const p = S().partite.find(x => x.id === d.id), x = p && p.risp.find(y => y.uid === d.user);
+      if (!x || p.by !== me().id || p.stato !== 'aperta' || !pmFits(pmSlots(p), sexOf(x.uid))) return toast('Non c’è più un posto libero per questo giocatore.', 'err');
+      x.stato = 'si';
+      if (!p.accettati.includes(x.uid)) p.accettati.push(x.uid);
+      window.Cloud.notify(x.uid, `Sei stato accettato nella partita del ${pmWhen(p)} nel campo ${courtName(p.campo)}. Ti avvisiamo quando la gara è chiusa e il campo prenotato.`, '#/partite');
+      if (!pmLeft(p)) pmClose(p); else { save(); toast(`Accettato: si cercano ancora ${pmCercoText(pmSlots(p))}.`, 'ok'); }
+    },
+    'pm-reject': d => {
+      const p = S().partite.find(x => x.id === d.id), x = p && p.risp.find(y => y.uid === d.user);
+      if (!x || p.by !== me().id) return;
+      x.stato = 'no';   // chi si è proposto continua a vedere «Partita non ancora confermata»
+      save();
+    },
+    'pm-drop': d => {
+      const p = S().partite.find(x => x.id === d.id), x = p && p.risp.find(y => y.uid === d.user);
+      if (!p || p.by !== me().id || p.stato !== 'aperta' || !confirm(`Togliere ${userName(d.user)} dalla partita?`)) return;
+      p.accettati = p.accettati.filter(id => id !== d.user);
+      if (x) x.stato = 'attesa';
+      save();
+    },
+    'pm-close': d => {
+      const p = S().partite.find(x => x.id === d.id);
+      if (!p || p.by !== me().id || !p.accettati.length) return;
+      if (!confirm(`Chiudere la gara con ${p.accettati.length + 1} giocatori e prenotare il campo ${courtName(p.campo)} per ${pmWhen(p)}?`)) return;
+      pmClose(p);
+    },
+    'pm-cancel': d => {
+      const s = S(), p = s.partite.find(x => x.id === d.id);
+      if (!p || p.by !== me().id || !confirm('Annullare la partita? Se il campo era prenotato, la prenotazione viene cancellata.')) return;
+      (p.risp || []).forEach(x => window.Cloud.notify(x.uid, `La partita del ${pmWhen(p)} è stata annullata da chi l’aveva aperta.`, '#/partite'));
+      s.bookings = s.bookings.filter(b => b.id !== pmBookId(p));
+      s.partite = s.partite.filter(x => x !== p);
+      save();
+      toast('Partita annullata.', 'ok');
     },
     'mu-new': () => meetupForm(null),
     'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
@@ -3105,27 +3314,66 @@ const App = (() => {
       save();
       toast('Finale composta.', 'ok');
     },
+    partita: (v, f) => {
+      const s = S(), u = me();
+      if (!u || u.pending) return;
+      if (!v.data) return formError(f, 'Indica il giorno.');
+      if (toMin(v.fine) <= toMin(v.inizio)) return formError(f, 'L’orario di fine deve essere dopo quello di inizio.');
+      if (isPast(v.data, v.inizio)) return formError(f, 'Scegli un orario futuro.');
+      const c = s.courts.find(x => x.id === v.campo);
+      if (!c) return formError(f, 'Scegli il campo.');
+      let p = v.id && s.partite.find(x => x.id === v.id);
+      if (p && p.by !== u.id) return;
+      const bid = p ? pmBookId(p) : null;
+      if (!selFree(v.campo, v.data, v.inizio, v.fine, bid)) return formError(f, `Il campo ${c.nome} in quell’orario è già occupato o chiuso: scegli un altro campo o orario.`);
+      const livelli = [...f.querySelectorAll('input[name=livelli]:checked')].map(x => Number(x.value));
+      const data = { data: v.data, inizio: v.inizio, fine: v.fine, campo: v.campo, livelli, note: String(v.note || '').trim().slice(0, 300) };
+      if (!p || !(p.accettati || []).length) {
+        const tipo = PM_TIPO[v.tipo] ? v.tipo : 'doppio', cerco = { M: Number(v.cM) || 0, F: Number(v.cF) || 0, X: Number(v.cX) || 0 };
+        const tot = cerco.M + cerco.F + cerco.X, max = tipo === 'singolo' ? 1 : 3;
+        if (tot < 1) return formError(f, 'Indica quanti giocatori cerchi (almeno 1).');
+        if (tot > max) return formError(f, tipo === 'singolo' ? 'Nel singolare cerchi 1 solo giocatore.' : 'Nel doppio puoi cercare al massimo 3 giocatori.');
+        Object.assign(data, { tipo, cerco, mancano: tot });
+      }
+      if (p) Object.assign(p, data);
+      else { p = Object.assign({ id: Store.uid('pm'), by: u.id, stato: 'aperta', accettati: [], risp: [], creato: Date.now() }, data); s.partite.push(p); }
+      closeDialog();
+      if (p.stato === 'pronta') return pmClose(p);   // gara già chiusa: si prova a prenotare il nuovo campo/orario
+      save();
+      toast(v.id ? 'Partita aggiornata.' : 'Partita creata: ora gli altri soci possono proporsi.', 'ok');
+    },
     meetup: (v, f) => {
       const s = S(), campi = [...f.querySelectorAll('input[name=campi]:checked')].map(x => x.value);
       if (!v.data) return formError(f, 'Indica il giorno.');
       if (toMin(v.fine) <= toMin(v.inizio)) return formError(f, 'L’orario di fine deve essere dopo quello di inizio.');
       if (!campi.length) return formError(f, 'Scegli almeno un campo.');
       const id = v.id || Store.uid('mu'), pre = muBookPrefix(id);
+      // ripetizione settimanale (solo alla creazione): stesse caratteristiche, una data per settimana
+      const volte = v.id ? 1 : Math.min(12, Math.max(1, Number(v.ripeti) || 1));
+      const date = Array.from({ length: volte }, (_, i) => addDays(v.data, 7 * i));
       // campi già prenotati o bloccati in quella fascia (escluse le righe di questo stesso meetup)
-      const clash = s.bookings.filter(b => b.date === v.data && campi.includes(b.courtId) && !b.id.startsWith(pre) && b.from < v.fine && b.to > v.inizio);
-      if (clash.length) return formError(f, `Questi campi sono già occupati: ${clash.map(b => `${courtName(b.courtId)} ${b.from}–${b.to} (${b.blocked ? b.blocked : userName(b.userId)})`).join('; ')}. Libera quegli slot da Prenota o cambia orario.`);
-      const data = { titolo: v.titolo.trim() || 'Meetup', data: v.data, inizio: v.inizio, fine: v.fine, campi, note: (v.note || '').trim(), disdettaOre: Math.max(0, Number(v.disdettaOre) || 0) };
+      const clash = s.bookings.filter(b => date.includes(b.date) && campi.includes(b.courtId) && !b.id.startsWith(pre) && b.from < v.fine && b.to > v.inizio);
+      if (clash.length) return formError(f, `Questi campi sono già occupati: ${clash.map(b => `${fmtDate(b.date)} ${courtName(b.courtId)} ${b.from}–${b.to} (${b.blocked ? b.blocked : userName(b.userId)})`).join('; ')}. Libera quegli slot da Prenota o cambia orario.`);
+      const data = { titolo: v.titolo.trim() || 'Meetup', data: v.data, inizio: v.inizio, fine: v.fine, campi, tipo: MU_TIPO[v.tipo] ? v.tipo : 'doppio', note: (v.note || '').trim(), disdettaOre: Math.max(0, Number(v.disdettaOre) || 0) };
       data.limite = muLimitMs(data);
       let m = s.meetups.find(x => x.id === v.id);
       if (m) Object.assign(m, data);
       else { m = Object.assign({ id, iscr: [], gruppi: {} }, data); s.meetups.push(m); }
+      // le settimane successive: meetup uguali con la loro data
+      date.slice(1).forEach(dd => {
+        const nd = Object.assign({}, data, { data: dd });
+        nd.limite = muLimitMs(nd);
+        const nm = Object.assign({ id: Store.uid('mu'), iscr: [], gruppi: {} }, nd);
+        s.meetups.push(nm);
+        muSyncBookings(nm);
+      });
       // chi era su un campo tolto dal meetup resta senza campo
       m.iscr.forEach(x => { if (x.campo && !campi.includes(x.campo)) delete x.campo; });
       m.gruppi = Object.fromEntries(Object.entries(m.gruppi || {}).filter(([c]) => campi.includes(c)));
       muSyncBookings(m);
       closeDialog();
       save();
-      toast('Meetup salvato: i campi sono bloccati in Prenota.', 'ok');
+      toast(volte > 1 ? `Creati ${volte} meetup, uno per settimana: i campi sono bloccati in Prenota.` : 'Meetup salvato: i campi sono bloccati in Prenota.', 'ok');
       if (!v.id) location.hash = '#/meetup';
     },
     'mu-join': v => {
@@ -3236,8 +3484,8 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'mu-ok', 'notice-open', 'google-login', 'code-new', 'sel-socio']);
-  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level']);
+  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'mu-ok', 'notice-open', 'pm-new', 'pm-edit', 'pm-join', 'pm-withdraw', 'pm-accept', 'pm-reject', 'pm-drop', 'pm-close', 'pm-cancel', 'google-login', 'code-new', 'sel-socio']);
+  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level', 'partita']);
   Object.assign(actions, window.Referto.actions);
   Object.assign(forms, window.Referto.forms);
   Object.keys(window.Referto.actions).forEach(a => PUBLIC.add(a));
