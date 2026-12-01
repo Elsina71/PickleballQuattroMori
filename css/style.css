@@ -853,3 +853,18 @@ table.hours select { min-width: 5.6em; }
 .points-table td:first-child, .points-table th:first-child { white-space: normal; }
 .points-table td, .points-table th { padding-left: 8px; padding-right: 8px; }
 
+
+/* Campi: elenco richiudibile, si vede sempre il nome; frecce per l'ordine */
+.courts-list { display: flex; flex-direction: column; gap: 10px; }
+.court-item { padding: 0; }
+.court-sum { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.court-sum::-webkit-details-marker { display: none; }
+.court-sum-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.court-sum-name strong { font-family: var(--font-head); font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.court-sum-name .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.court-sum-act { display: flex; align-items: center; gap: 6px; flex: none; }
+.court-chev { display: inline-flex; transition: transform .2s ease; color: var(--muted); font-size: 1.2rem; }
+.court-item[open] .court-chev { transform: rotate(180deg); }
+.court-item[open] .court-sum { border-bottom: 1px solid var(--border); }
+.court-body { padding: 4px 14px 14px; }
+@media (prefers-reduced-motion: reduce) { .court-chev { transition: none; } }

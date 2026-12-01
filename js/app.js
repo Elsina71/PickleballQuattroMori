@@ -44,7 +44,7 @@ const App = (() => {
   // Iscrizione a coppie fisse (doppio classico); americana e fantasma sono individuali.
   const isPairs = t => t.disciplina === 'doppio' && !Logic.individualEntry(t);
 
-  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, admMonth: null, admDay: null, admAll: false, authTab: 'login', act: {}, code: {} };
+  const ui = { courtOpen: new Set(), sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, admMonth: null, admDay: null, admAll: false, authTab: 'login', act: {}, code: {} };
 
   function userName(id) {
     const u = S().users.find(x => x.id === id);
@@ -2551,8 +2551,19 @@ const App = (() => {
     const s = S();
     return `
       ${sectionHead('<span class="h1">Campi</span>', `<button class="btn primary" data-action="court-add">${icon('plus')} Aggiungi campo</button>`)}
-      <p class="muted">Per ogni campo: nome, visibilità (i campi nascosti non sono prenotabili) e orari di apertura giorno per giorno. Si prenota a mezz’ore.</p>
-      ${s.courts.length ? `<div class="grid two courts-grid">${s.courts.map(c => `<section class="card">${courtForm(c)}</section>`).join('')}</div>` : empty('Nessun campo: aggiungine uno.', 'layout-grid')}
+      <p class="muted">Tocca un campo per aprire i dettagli (nome, visibilità, indirizzo e orari). Con le frecce cambi l’ordine: è lo stesso ordine in cui i campi compaiono in Prenota e nei meetup.</p>
+      ${s.courts.length ? `<div class="courts-list">${s.courts.map((c, i) => `<details class="card court-item" data-court="${c.id}" ${ui.courtOpen.has(c.id) ? 'open' : ''}>
+          <summary class="court-sum">
+            <span class="court-sum-name"><strong>${esc(c.nome)}</strong>
+              <span class="small muted">${c.visibile ? 'Visibile e prenotabile' : 'Nascosto: non prenotabile'}${c.indirizzo ? ` · ${esc(c.indirizzo)}` : ''}</span></span>
+            <span class="court-sum-act">
+              <button type="button" class="btn small icon" data-action="court-move" data-id="${c.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Sposta su ${esc(c.nome)}">${icon('arrow-up')}</button>
+              <button type="button" class="btn small icon" data-action="court-move" data-id="${c.id}" data-dir="1" ${i === s.courts.length - 1 ? 'disabled' : ''} aria-label="Sposta giù ${esc(c.nome)}">${icon('arrow-down')}</button>
+              <span class="court-chev" aria-hidden="true">${icon('chevron-down')}</span>
+            </span>
+          </summary>
+          <div class="court-body">${courtForm(c)}</div>
+        </details>`).join('')}</div>` : empty('Nessun campo: aggiungine uno.', 'layout-grid')}
       <p class="muted small">Per bloccare degli slot (manutenzione, lezioni, eventi) vai su <a href="#/prenota">Prenota</a>, seleziona gli slot e scrivi il motivo nel riepilogo. I campi dei meetup si bloccano da soli.</p>`;
   }
 
@@ -3133,7 +3144,14 @@ const App = (() => {
       save();
     },
 
-    'court-add': () => { S().courts.push(Store.normCourt({ id: Store.uid('c'), nome: 'Campo ' + (S().courts.length + 1) })); save(); },
+    'court-add': () => { const id = Store.uid('c'); S().courts.push(Store.normCourt({ id, nome: 'Campo ' + (S().courts.length + 1) })); ui.courtOpen.add(id); save(); },
+    // ordine dei campi (vale anche in Prenota e nei meetup)
+    'court-move': d => {
+      const list = S().courts, i = list.findIndex(c => c.id === d.id), j = i + Number(d.dir);
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      save();
+    },
     'court-delete': d => {
       if (!confirm('Eliminare il campo? Le sue prenotazioni verranno cancellate.')) return;
       S().courts = S().courts.filter(c => c.id !== d.id);
@@ -3678,6 +3696,12 @@ const App = (() => {
   });
 
   changes['scorer-tour'] = el => window.Cloud.updateScorer(el.dataset.id, { tid: el.value }).then(() => toast('Salvato.', 'ok')).catch(cloudError);
+  // campi aperti o chiusi nella pagina Campi: si ricordano quando la pagina si ridisegna
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d.matches || !d.matches('details.court-item')) return;
+    if (d.open) ui.courtOpen.add(d.dataset.court); else ui.courtOpen.delete(d.dataset.court);
+  }, true);
   document.addEventListener('change', e => {
     const el = e.target.closest('[data-change]');
     if (el && changes[el.dataset.change]) changes[el.dataset.change](el);
