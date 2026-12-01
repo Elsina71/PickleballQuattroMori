@@ -2471,36 +2471,66 @@ const App = (() => {
   // ---------- amministrazione ----------
 
   // ---------- utenti (admin): elenco con ricerca, filtro, modifica ed eliminazione ----------
+  // ---------- utenti (solo admin) ----------
+  // Una scheda per persona, comoda sul telefono: contatti, stato dell'account, codice personale (nascosto finché non si tocca),
+  // invio del codice su WhatsApp, email per cambiare la password, ruolo, modifica ed eliminazione (anche dell'account di accesso).
+  const codeMsg = u => `Ciao ${u.nome}! Il tuo codice personale per entrare nell'app ${S().settings.nome || 'del circolo'} è: ${u.codice}\nApri ${location.origin}/ , tocca Accedi e scegli «Entra con il codice». Tienilo per te: chi lo conosce entra con il tuo profilo.`;
   function usersCard(users) {
     const reg = users.filter(u => u.email || u.soloCodice).length;
-    return `<section class="card users-card" id="utenti">
-      <h2>${icon('users')} ${T("Utenti e giocatori")} <span class="muted small">${T("{0} registrati · {1} senza account", [reg, users.length - reg])}</span></h2>
+    const card = u => {
+      const account = u.email || u.soloCodice;
+      return `<article class="card user-card" data-reg="${account ? 1 : 0}" data-q="${esc([u.nome, u.cognome, u.email, u.tel, u.codice].join(' ').toLowerCase())}" ${account ? '' : 'hidden'}>
+        <div class="user-head"><h3>${esc(u.cognome + ' ' + u.nome)}</h3>
+          ${u.sesso ? `<span class="badge">${u.sesso === 'F' ? 'Donna' : 'Uomo'}</span>` : ''}
+          ${u.role === 'admin' ? '<span class="badge done">Admin</span>' : u.role === 'tornei' ? '<span class="badge done">Gestore tornei</span>' : ''}</div>
+        <ul class="facts user-facts">
+          ${u.email ? `<li>${icon('mail')} ${esc(u.email)}</li>` : u.soloCodice ? `<li>${icon('key')} Account solo codice (senza email)</li>` : `<li class="muted">${icon('user-off')} Senza account (giocatore inserito a mano)</li>`}
+          ${u.tel ? `<li>${icon('phone')} <a href="tel:${esc(u.tel)}">${esc(u.tel)}</a></li>` : ''}
+          ${u.email ? `<li>${u.approvato ? '<span class="badge ok">Confermato dall’admin</span>' : u.verificata ? '<span class="badge ok">Email confermata</span>' : '<span class="badge warn">Email non ancora confermata</span>'}</li>` : ''}
+          ${u.codice ? `<li>${icon('key')} Codice: <button type="button" class="link user-code-show" data-action="user-code-show" data-code="${esc(u.codice)}">mostra</button></li>` : ''}
+        </ul>
+        <div class="actions tight">
+          ${u.codice && u.tel ? `<a class="btn small primary" href="${waLink(u.tel)}?text=${encodeURIComponent(codeMsg(u))}" target="_blank" rel="noopener">${icon('brand-whatsapp')} Invia il codice su WhatsApp</a>` : ''}
+          ${u.codice && !u.tel ? `<span class="small muted">Per mandare il codice su WhatsApp aggiungi il telefono con «Modifica».</span>` : ''}
+          ${!account ? `<button class="btn small primary" data-action="user-code-account" data-id="${u.id}">${icon('key')} Crea account con codice</button>` : ''}
+          ${u.email && !u.approvato && !u.verificata ? `<button class="btn small" data-action="user-approve" data-id="${u.id}">${icon('circle-check')} Conferma registrazione</button>` : ''}
+          ${u.email ? `<button class="btn small" data-action="user-reset-pw" data-id="${u.id}">${icon('mail')} Email per cambiare la password</button>` : ''}
+        </div>
+        <div class="actions tight user-foot">
+          ${u.email ? `<label class="user-role">Ruolo<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">Utente</option><option value="tornei" ${u.role === 'tornei' ? 'selected' : ''}>Gestore tornei</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></label>` : ''}
+          <button class="btn small" data-action="player-edit" data-id="${u.id}">${icon('edit')} Modifica</button>
+          ${u.id !== me().id && !Cloud.isMain(u.id) ? `<button class="btn small danger" data-action="user-delete" data-id="${u.id}">${icon('trash')} Elimina</button>` : ''}
+        </div>
+      </article>`;
+    };
+    return `<section class="users-card" id="utenti">
+      <p class="muted">${reg} registrati · ${users.length - reg} giocatori senza account</p>
       <div class="row users-tools">
-        <label>${T("Cerca")}<input type="search" data-user-filter placeholder="${T("Nome, email o telefono")}"></label>
-        <label>${T("Mostra")}<select data-user-kind><option value="reg">${T("Solo registrati")}</option><option value="all">${T("Tutti")}</option><option value="guest">${T("Solo senza account")}</option></select></label>
+        <label>Cerca<input type="search" data-user-filter placeholder="Nome, email, telefono o codice"></label>
+        <label>Mostra<select data-user-kind><option value="reg">Solo registrati</option><option value="all">Tutti</option><option value="guest">Solo senza account</option></select></label>
       </div>
-      <div class="table-wrap"><table class="standings users-table"><thead><tr><th>${T("Nome")}</th><th>${T("Email e telefono")}</th><th>${T("Ruolo")}</th><th></th></tr></thead>
-        <tbody>${users.map(u => `<tr data-reg="${u.email || u.soloCodice ? 1 : 0}" data-q="${esc([u.nome, u.cognome, u.email, u.tel, u.codice].join(' ').toLowerCase())}" ${u.email || u.soloCodice ? '' : 'hidden'}>
-          <td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}</td>
-          <td class="small">${u.email ? esc(u.email) : u.soloCodice ? `<span class="badge">${icon('key')} ${T("account solo codice")}</span>` : '<span class="muted">' + T("senza account") + '</span>'}${u.tel ? `<br>${icon('phone')} <a href="tel:${esc(u.tel)}">${esc(u.tel)}</a>` : ''}
-            ${u.codice ? `<br>${T("Codice")}: <code class="user-code">${esc(u.codice)}</code>` : !u.email && !u.soloCodice ? `<br><button class="btn small" data-action="user-code-account" data-id="${u.id}">${icon('key')} ${T("Crea account con codice")}</button>` : ''}
-            ${u.email ? `<br>${u.approvato ? `<span class="badge ok">${T("Confermato dall’admin")}</span>` : u.verificata ? `<span class="badge ok">${T("Email confermata")}</span>`
-              : `<span class="badge warn">${T("Email non confermata")}</span> <button class="btn small primary" data-action="user-approve" data-id="${u.id}">${icon('circle-check')} ${T("Conferma registrazione")}</button>`}` : ''}</td>
-          <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">${T("Utente")}</option><option value="tornei" ${u.role === 'tornei' ? 'selected' : ''}>${T("Gestore tornei")}</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>${T("Admin")}</option></select>` : ''}</td>
-          <td class="right nowrap"><button class="btn small" data-action="player-edit" data-id="${u.id}">${icon('edit')} ${T("Modifica")}</button>${u.id !== me().id ? ` <button class="btn small danger" data-action="user-delete" data-id="${u.id}">${icon('trash')} ${T("Elimina")}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small" data-user-none hidden>${T("Nessun utente trovato.")}</p>
-      <form data-form="player-add" class="inline-form">
-        <input name="nome" placeholder="${T("Nome")}" required><input name="cognome" placeholder="${T("Cognome")}" required>
-        <select name="sesso" required><option value="">${T("Sesso")}</option><option value="M">${T("Uomo")}</option><option value="F">${T("Donna")}</option></select>
-        <button class="btn">${icon('user-plus')} ${T("Aggiungi giocatore (riceve un codice di accesso)")}</button>
-      </form>
-      <p class="muted small">${T("Ruoli: Admin gestisce tutto; Gestore tornei crea e gestisce solo i tornei. La password non si vede: con “Modifica” puoi inviare all’utente l’email per cambiarla.")}</p>
+      <div class="users-list">${users.map(card).join('')}</div>
+      <p class="muted small" data-user-none hidden>Nessun utente trovato.</p>
+      <section class="card"><h2>${icon('user-plus')} Aggiungi un giocatore</h2>
+        <form data-form="player-add" class="inline-form">
+          <input name="nome" placeholder="Nome" required><input name="cognome" placeholder="Cognome" required>
+          <select name="sesso" required><option value="">Sesso</option><option value="M">Uomo</option><option value="F">Donna</option></select>
+          <button class="btn primary">${icon('user-plus')} Aggiungi (riceve un codice di accesso)</button>
+        </form></section>
+      <p class="muted small">Ruoli: Admin gestisce tutto; Gestore tornei crea e gestisce solo i tornei. La password non si vede mai: con «Email per cambiare la password» l’utente riceve il link per sceglierne una nuova.</p>
     </section>`;
+  }
+  function viewUsers() {
+    if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
+    const users = S().users.slice().sort((a, b) => (a.cognome + a.nome).localeCompare(b.cognome + b.nome));
+    return `<p><a href="#/admin">${icon('arrow-left')} Amministrazione</a></p>
+      ${sectionHead('<span class="h1">Utenti</span>')}
+      ${usersCard(users)}`;
   }
   function filterUsers(box) {
     const q = (box.querySelector('[data-user-filter]').value || '').trim().toLowerCase(), kind = box.querySelector('[data-user-kind]').value;
     let n = 0;
-    box.querySelectorAll('tbody tr').forEach(tr => {
+    box.querySelectorAll('.users-list > .user-card').forEach(tr => {
       const ok = (kind === 'all' || (kind === 'reg') === (tr.dataset.reg === '1')) && (!q || tr.dataset.q.includes(q));
       tr.hidden = !ok; if (ok) n++;
     });
@@ -2574,7 +2604,8 @@ const App = (() => {
     const users = s.users.slice().sort((a, b) => (a.cognome + a.nome).localeCompare(b.cognome + b.nome));
     return `
       <h1>Amministrazione</h1>
-      ${usersCard(users)}
+      <a class="card adm-link" href="#/utenti">${icon('users')}<div><strong>Utenti</strong> <span class="muted small">${users.filter(u => u.email || u.soloCodice).length} registrati</span><br>
+        <span class="muted small">Elenco degli iscritti: codici e invio su WhatsApp, email per la password, ruoli, conferme ed eliminazione.</span></div>${icon('chevron-right')}</a>
       ${puntiCard()}
       ${scorersCard()}
       <a class="card adm-link" href="#/prove">${icon('hand-stop')}<div><strong>Richieste «Voglio provare»</strong>${(s.prove || []).filter(x => x.stato !== 'contattata').length ? ` <span class="badge live">${(s.prove || []).filter(x => x.stato !== 'contattata').length} da contattare</span>` : ''}<br>
@@ -2640,7 +2671,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, meetup: viewMeetups, partite: viewPartite, prova: viewProva, prove: viewProve, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, meetup: viewMeetups, partite: viewPartite, utenti: viewUsers, prova: viewProva, prove: viewProve, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
@@ -2983,6 +3014,7 @@ const App = (() => {
       try { await window.Cloud.googleLogin(); toast('Accesso effettuato.', 'ok'); render(); } catch (e) { toast(e.message, 'err'); }
     },
     'user-code-account': d => guestCode(d.id),
+    'user-code-show': (d, el) => { el.outerHTML = `<code class="user-code code-big-inline">${esc(d.code)}</code>`; },
     'code-new': async () => {
       if (!confirm('Creare un nuovo codice? Quello vecchio non funzionerà più.')) return;
       try { const c = await window.Cloud.myCode(true); ui.code[me().id] = c; render(); toast(`Nuovo codice: ${c}`, 'ok'); } catch (e) { toast(e.message, 'err'); }
@@ -3209,7 +3241,18 @@ const App = (() => {
       const s = S();
       if (s.tournaments.some(t => t.entries.some(e => e.p1 === d.id || e.p2 === d.id))) return toast('Il giocatore è iscritto a dei tornei: non si può eliminare.', 'err');
       const acc = s.users.find(u => u.id === d.id);
-      if (!confirm(`Eliminare ${userName(d.id)}? Verranno cancellate anche prenotazioni e iscrizioni ai corsi.${acc && acc.email ? ' L’account di accesso va eliminato dalla console Firebase (Authentication).' : ''}`)) return;
+      if (!confirm(`Eliminare ${userName(d.id)}? Verranno cancellati anche l’account di accesso, il codice personale, le prenotazioni e le iscrizioni ai corsi.`)) return;
+      if (acc && (acc.email || acc.soloCodice)) {
+        // prima l'account di accesso e il codice (sul server), poi la scheda
+        return window.Cloud.deleteAccount(d.id).then(() => {
+          const s2 = S();
+          s2.users = s2.users.filter(u => u.id !== d.id);
+          s2.bookings = s2.bookings.filter(b => b.userId !== d.id);
+          s2.courses.forEach(c => { c.iscritti = c.iscritti.filter(id => id !== d.id); });
+          save();
+          toast(`${acc.nome} ${acc.cognome} eliminato, con il suo account.`, 'ok');
+        }).catch(e => toast(e.message || 'Eliminazione non riuscita.', 'err'));
+      }
       s.users = s.users.filter(u => u.id !== d.id);
       s.bookings = s.bookings.filter(b => b.userId !== d.id);
       s.courses.forEach(c => { c.iscritti = c.iscritti.filter(id => id !== d.id); });

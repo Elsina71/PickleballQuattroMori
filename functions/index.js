@@ -88,6 +88,28 @@ exports.giocatoreCancellato = onDocumentDeleted('players/{uid}', async ev => {
   ]);
 });
 
+// L'admin elimina un utente: account di accesso, dati privati (email, telefono) e codice personale.
+// La scheda del giocatore la toglie l'app subito dopo. L'admin principale non si può eliminare.
+exports.eliminaAccount = onCall(async req => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Accedi prima.');
+  const me = req.auth.uid, MAIN = ['Pu0RJkGBqOStqBR2IRzpsieBeqw2'];
+  if (!MAIN.includes(me) && !(await db.doc(`admins/${me}`).get()).exists) throw new HttpsError('permission-denied', 'Solo un admin può eliminare gli utenti.');
+  const uid = String((req.data && req.data.uid) || '');
+  if (!/^[A-Za-z0-9_-]{4,128}$/.test(uid)) throw new HttpsError('invalid-argument', 'Utente non valido.');
+  if (uid === me) throw new HttpsError('failed-precondition', 'Non puoi eliminare te stesso.');
+  if (MAIN.includes(uid)) throw new HttpsError('permission-denied', 'L’admin principale non si può eliminare.');
+  // un admin lo può eliminare solo l'admin principale
+  if ((await db.doc(`admins/${uid}`).get()).exists && !MAIN.includes(me)) throw new HttpsError('permission-denied', 'Un altro admin lo può eliminare solo l’admin principale.');
+  const c = (await db.doc(`codiciUtente/${uid}`).get()).data();
+  await Promise.all([
+    c && c.codice ? db.doc(`codici/${c.codice}`).delete() : null,
+    db.doc(`codiciUtente/${uid}`).delete(), db.doc(`users/${uid}`).delete(),
+    db.doc(`admins/${uid}`).delete(), db.doc(`tourAdmins/${uid}`).delete(),
+    admin.auth().deleteUser(uid).catch(e => { if (e.code !== 'auth/user-not-found') throw e; })
+  ]);
+  return { ok: true };
+});
+
 exports.creaAccountCodice = onCall(async req => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Accedi prima.');
   const me = req.auth.uid;

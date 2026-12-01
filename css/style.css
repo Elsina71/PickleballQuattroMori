@@ -868,3 +868,16 @@ table.hours select { min-width: 5.6em; }
 .court-item[open] .court-sum { border-bottom: 1px solid var(--border); }
 .court-body { padding: 4px 14px 14px; }
 @media (prefers-reduced-motion: reduce) { .court-chev { transition: none; } }
+
+/* Utenti (admin): una scheda per persona */
+.users-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); margin: 12px 0 18px; }
+.user-card .user-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.user-card .user-head h3 { margin: 0; font-size: 1.1rem; }
+.user-card .user-facts { margin: 10px 0 4px; }
+.user-card .user-facts li { overflow-wrap: anywhere; }
+.user-card .user-foot { align-items: flex-end; }
+.user-card .user-role { margin: 0; flex: 1 1 150px; }
+.code-big-inline { font-size: 1.15rem; font-weight: 700; letter-spacing: .12em; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); }
+.inline-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.inline-form > * { flex: 1 1 140px; }
+.inline-form > .btn { flex: 1 1 100%; }

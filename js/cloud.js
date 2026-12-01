@@ -428,6 +428,10 @@ async function myCode(nuovo) {
   try { return (await httpsCallable(fns, 'codiceMio')({ nuovo: !!nuovo })).data.codice; } catch (e) { throw fnError(e); }
 }
 // Account con solo codice per un giocatore inserito a mano (admin o gestore tornei).
+// eliminazione di un utente da parte dell'admin: account di accesso, dati privati e codice (sul server)
+async function deleteAccount(uid) {
+  try { await httpsCallable(fns, 'eliminaAccount')({ uid }); } catch (e) { throw fnError(e); }
+}
 async function createCodeAccount(playerId) {
   try { return (await httpsCallable(fns, 'creaAccountCodice')({ playerId })).data.codice; } catch (e) { throw fnError(e); }
 }
@@ -596,7 +600,7 @@ window.Cloud = {
   login,
   register,
   sendTrial, trialUpdate, trialDelete,
-  myCode, codeLogin, googleLogin, completeProfile, myActivity, createCodeAccount,
+  myCode, codeLogin, googleLogin, completeProfile, myActivity, createCodeAccount, deleteAccount,
   logout: () => signOut(auth),
   resetPassword
 };
