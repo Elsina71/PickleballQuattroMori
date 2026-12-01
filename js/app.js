@@ -2658,7 +2658,14 @@ const App = (() => {
     return `<div class="empty">${icon('loader-2')}<p>Caricamento…${slow ? '<br><span class="small">Ci sta mettendo più del solito: controlla la connessione.</span>' : ''}</p></div>`;
   }
 
+  // se disegnare la pagina va in errore, si mostra il messaggio invece di una pagina vuota
   function render() {
+    try { return renderPage(); } catch (e) {
+      console.error(e);
+      $app.innerHTML = `<div class="empty"><p><strong>Questa pagina non si è aperta per un errore.</strong><br>Ricarica; se resta così manda una foto di questo messaggio:</p><p class="small"><code>${esc(String(e && e.message || e)).slice(0, 300)}</code></p></div>`;
+    }
+  }
+  function renderPage() {
     const parts = location.hash.replace(/^#\/?/, '').split('/');
     const page = parts[0] || '';
     const u0 = me();

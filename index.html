@@ -15,6 +15,18 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/temi.css">
+  <script>
+    // Se qualcosa si blocca all'avvio, invece della pagina vuota si vede il messaggio d'errore (da mandare a chi gestisce l'app).
+    window.__errori = [];
+    const mostraErrore = m => {
+      window.__errori.push(String(m).slice(0, 300));
+      const a = document.getElementById('app');
+      if (a && !a.textContent.trim()) a.innerHTML = '<div class="empty"><p><strong>La pagina non si è caricata.</strong><br>Ricarica; se resta così manda una foto di questo messaggio:</p><p class="small"><code>' + window.__errori.map(x => x.replace(/[<>&]/g, '')).join('<br>') + '</code></p></div>';
+    };
+    window.addEventListener('error', e => mostraErrore((e.message || 'errore') + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')));
+    window.addEventListener('unhandledrejection', e => mostraErrore('promessa: ' + ((e.reason && (e.reason.message || e.reason.code)) || e.reason)));
+    setTimeout(() => { const a = document.getElementById('app'); if (a && !a.textContent.trim()) mostraErrore('nessun contenuto dopo 15 secondi (' + navigator.userAgent.replace(/.*(iPhone OS [\d_]+|Android [\d.]+|Chrome\/\d+|Version\/[\d.]+).*/, '$1') + ')'); }, 15000);
+  </script>
   <script src="js/temi.js"></script>
   <script>
     // Stile grafico scelto su questo dispositivo (applicato subito, prima del caricamento dell'app).
