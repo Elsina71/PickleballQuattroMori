@@ -782,3 +782,4 @@ fieldset.soci { border: 1px solid var(--border); border-radius: 10px; padding: 8
 .mu-okdot { color: #2b8a3e; }
 .mu-move { margin-top: 6px; display: block; }
 .alert-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.mu-kick { float: right; margin-left: 8px; }

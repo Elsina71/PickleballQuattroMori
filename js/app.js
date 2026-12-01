@@ -1888,7 +1888,8 @@ const App = (() => {
       const altri = S().meetups.filter(o => o.id !== m.id && o.data >= todayKey()).sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
       return `<div class="mu-row mu-${x.stato || 'attesa'}">
         <p class="mu-who"><strong>${esc(userName(x.uid))}</strong> <span class="muted small">livello indicato: ${lvName(x.livello)}</span>
-          ${x.stato === 'si' ? (x.ok ? ` <span class="badge done mu-ok">${icon('circle-check')} CONFERMATO dal giocatore</span>` : ' <span class="badge">in attesa della sua conferma</span>') : ''}</p>
+          ${x.stato === 'si' ? (x.ok ? ` <span class="badge done mu-ok">${icon('circle-check')} CONFERMATO dal giocatore</span>` : ' <span class="badge">in attesa della sua conferma</span>') : ''}
+          <button type="button" class="btn small danger mu-kick" data-action="mu-kick" data-id="${m.id}" data-user="${x.uid}">${icon('trash')} Rimuovi</button></p>
         <div class="mu-fields">
           <label>Presenza<select name="st_${x.uid}">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
@@ -2692,6 +2693,15 @@ const App = (() => {
     'code-new': async () => {
       if (!confirm('Creare un nuovo codice? Quello vecchio non funzionerà più.')) return;
       try { const c = await window.Cloud.myCode(true); ui.code[me().id] = c; render(); toast(`Nuovo codice: ${c}`, 'ok'); } catch (e) { toast(e.message, 'err'); }
+    },
+    // l'admin può sempre togliere un iscritto, anche oltre il limite per cancellarsi
+    'mu-kick': d => {
+      const m = S().meetups.find(x => x.id === d.id), x = m && (m.iscr || []).find(y => y.uid === d.user);
+      if (!x || !confirm(`Togliere ${userName(x.uid)} dal meetup del ${muWhen(m)}? Riceverà un avviso.`)) return;
+      m.iscr = m.iscr.filter(y => y !== x);
+      save();
+      if (x.uid !== me().id) window.Cloud.notify(x.uid, `La tua iscrizione al meetup del ${muWhen(m)} è stata cancellata dall’organizzazione.`, '#/meetup');
+      toast('Iscritto rimosso dal meetup.', 'ok');
     },
     'mu-ok': d => {
       const m = S().meetups.find(x => x.id === d.id), x = m && muMine(m);
