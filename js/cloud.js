@@ -7,6 +7,7 @@
 //   users/{uid}          email, telefono, stile grafico (privato: l'interessato e gli admin)
 //   admins/{uid}         amministratori
 //   bookings/{data_campo_ora}  un documento per ogni mezz'ora prenotata (gid = prenotazione di appartenenza)
+//   prove/{id}           richieste «Voglio provare» (chiunque, anche senza account, le crea; le legge solo l'admin)
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
@@ -56,7 +57,7 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {}, archivio: {}, partite: {}, prMie: {}, prMiePartite: {} };
+const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {}, archivio: {}, partite: {}, prMie: {}, prMiePartite: {}, prove: {} };
 const loaded = new Set();
 const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries', 'meetups', 'archivio'];
 
@@ -92,6 +93,7 @@ function rebuild() {
   st.referti = Object.entries(raw.referti).map(([id, r]) => unpackRef(id, r));
   st.amichevoli = Object.entries(raw.amichevoli).map(([id, a]) => Object.assign({}, a, { id }));
   st.scorers = Object.entries(raw.scorers).map(([id, x]) => Object.assign({}, x, { id })).sort((a, b) => String(a.campo).localeCompare(String(b.campo), undefined, { numeric: true }));
+  st.prove = Object.entries(raw.prove).map(([id, x]) => Object.assign({ id }, x)).sort((a, b) => (b.at || 0) - (a.at || 0));
   st.notifiche = Object.entries(raw.notifiche).map(([id, n]) => Object.assign({ id }, n)).sort((a, b) => (b.at || 0) - (a.at || 0));
   const enr = Object.values(raw.enrollments).sort((a, b) => (a.at || 0) - (b.at || 0));
   st.courses = Object.entries(raw.courses).map(([id, c]) => Object.assign(JSON.parse(c.json), { id, iscritti: enr.filter(e => e.courseId === id).map(e => e.userId) }));
@@ -173,7 +175,7 @@ onAuthStateChanged(auth, async u => {
   raw.users = {};
   raw.admins = new Set();
   raw.tourAdmins = new Set();
-  raw.notifiche = {};
+  raw.notifiche = {}; raw.prove = {};
   raw.amichevoli = {};
   raw.meetupIscr = {};
   raw.partite = {}; raw.prMie = {}; raw.prMiePartite = {};
@@ -198,6 +200,7 @@ onAuthStateChanged(auth, async u => {
       privUnsubs.push(listen('scorers', collection(db, 'scorers'), s => { raw.scorers = byId(s); }));
       privUnsubs.push(listen('meetupIscr', collection(db, 'meetupIscr'), s => { raw.meetupIscr = byId(s); }));
       privUnsubs.push(listen('notifiche', query(collection(db, 'notifiche'), where('to', 'in', [u.uid, 'admins'])), s => { raw.notifiche = byId(s); }));
+      privUnsubs.push(listen('prove', collection(db, 'prove'), s => { raw.prove = byId(s); }));
     } else {
       try { isTourAdmin = (await getDoc(doc(db, 'tourAdmins', u.uid))).exists(); } catch (e) { isTourAdmin = false; }
       // account di un campo (tablet a bordo campo): compila gli scoresheet dei tornei
@@ -456,6 +459,24 @@ async function completeProfile(v) {
   await setDoc(doc(db, 'users', user.uid), Object.assign({ email: user.email || '', tel: (v.tel || '').trim(), tema: '' }, user.emailVerified ? { verificata: true } : {}));
 }
 // Attività del socio per il profilo: prenotazioni fatte (anche passate) e quelle in cui è stato indicato come compagno.
+// «Voglio provare»: richiesta di una persona (anche senza account) che vuole essere ricontattata
+async function sendTrial(v) {
+  const t = x => String(x || '').trim();
+  const d = { nome: t(v.nome).slice(0, 40), cognome: t(v.cognome).slice(0, 40), tel: t(v.tel).slice(0, 25), livello: Math.min(5, Math.max(0, Number(v.livello) || 0)),
+    giorni: (v.giorni || []).slice(0, 7), fasce: (v.fasce || []).slice(0, 3), note: t(v.note).slice(0, 500), at: Date.now(), stato: 'nuova' };
+  await addDoc(collection(db, 'prove'), d);
+}
+async function trialUpdate(id, fields) {
+  if (raw.prove[id]) Object.assign(raw.prove[id], fields);
+  rebuild(); refresh();
+  await updateDoc(doc(db, 'prove', id), fields);
+}
+async function trialDelete(id) {
+  delete raw.prove[id];
+  rebuild(); refresh();
+  await deleteDoc(doc(db, 'prove', id));
+}
+
 async function myActivity(uid) {
   const [own, mate] = await Promise.all([
     getDocs(query(collection(db, 'bookings'), where('userId', '==', uid), where('first', '==', true))),
@@ -574,6 +595,7 @@ window.Cloud = {
   countBookings,
   login,
   register,
+  sendTrial, trialUpdate, trialDelete,
   myCode, codeLogin, googleLogin, completeProfile, myActivity, createCodeAccount,
   logout: () => signOut(auth),
   resetPassword

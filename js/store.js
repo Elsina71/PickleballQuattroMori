@@ -20,7 +20,7 @@ const Store = (() => {
   }
 
   function empty() {
-    return { version: 1, settings: defaultSettings(), users: [], courts: [], bookings: [], courses: [], categories: [], tournaments: [], notifiche: [], articoli: [], meetups: [], partite: [] };
+    return { version: 1, settings: defaultSettings(), users: [], courts: [], bookings: [], courses: [], categories: [], tournaments: [], notifiche: [], articoli: [], meetups: [], partite: [], prove: [] };
   }
 
   function isValid(s) {

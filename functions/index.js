@@ -64,6 +64,14 @@ async function accountSoloCodice(uid) {
   return assegna(uid, false);
 }
 
+// Nuova richiesta «Voglio provare»: avviso a tutti gli admin nella app.
+exports.richiestaProva = onDocumentCreated('prove/{id}', async ev => {
+  const p = ev.data && ev.data.data();
+  if (!p) return;
+  const chi = `${p.nome || ''} ${p.cognome || ''}`.trim().slice(0, 80);
+  await db.collection('notifiche').add({ to: 'admins', text: `Nuova richiesta «Voglio provare»: ${chi}${p.tel ? `, tel. ${String(p.tel).slice(0, 25)}` : ''}. Ricontattala dalla pagina delle richieste.`, at: Date.now(), by: 'sistema', link: '#/prove' });
+});
+
 exports.giocatoreInserito = onDocumentCreated('players/{uid}', async ev => {
   try { await accountSoloCodice(ev.params.uid); } catch (e) { logger.error('account solo codice', ev.params.uid, e); }
 });

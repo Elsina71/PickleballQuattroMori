@@ -179,6 +179,19 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.owner == request.auth.uid);
     }
 
+    // «Voglio provare»: chiunque (anche senza account) lascia nome, telefono, livello e disponibilità;
+    // le vede e le gestisce solo l'admin (all'admin arriva un avviso dal server, functions/).
+    match /prove/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if data().keys().hasOnly(['nome', 'cognome', 'tel', 'livello', 'giorni', 'fasce', 'note', 'at', 'stato'])
+        && shortText(data().nome, 40) && data().nome.size() > 0 && shortText(data().cognome, 40) && data().cognome.size() > 0
+        && data().tel is string && data().tel.matches('[+0-9 ./()-]{6,25}')
+        && data().livello is int && data().livello >= 0 && data().livello <= 5
+        && data().giorni is list && data().giorni.size() <= 7 && data().fasce is list && data().fasce.size() <= 3
+        && shortText(data().note, 500) && data().stato == 'nuova'
+        && data().at is int && data().at > request.time.toMillis() - 600000 && data().at < request.time.toMillis() + 600000;
+    }
+
     // Codici personali di accesso: li legge e scrive solo il server (functions/).
     match /codici/{id} { allow read, write: if false; }
     match /codiciUtente/{id} { allow read, write: if false; }

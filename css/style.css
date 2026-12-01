@@ -811,3 +811,7 @@ table.hours select { min-width: 5.6em; }
 .mu-pl { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .mu-pool { margin-bottom: 12px; }
 .mu-court.mu-closed { opacity: .85; border-style: dashed; }
+
+/* Voglio provare */
+.prova-form { max-width: 640px; }
+.prova-card.prova-contattata { opacity: .8; }

@@ -217,6 +217,7 @@ const App = (() => {
           <div class="actions">
             <a class="btn primary big" href="#/prenota">${icon('calendar-plus')} Prenota un campo</a>
             <a class="btn big" href="#/tornei">${icon('trophy')} Tornei</a>
+            ${!u ? `<a class="btn big" href="#/prova">${icon('hand-stop')} Voglio provare</a>` : ''}
           </div>
         </div>
         <div class="hero-ball" aria-hidden="true"></div>
@@ -1989,6 +1990,94 @@ const App = (() => {
       </form>`);
   }
 
+  // ---------- «Voglio provare» ----------
+  // Chi non è ancora socio (anche senza account) lascia i suoi dati per essere ricontattato; l'admin riceve un avviso.
+  const GIORNI = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+  const FASCE = { mattina: 'Mattina', pomeriggio: 'Pomeriggio', sera: 'Sera' };
+  const PROVA_LIV = n => (Number(n) ? lvName(n) : 'Mai giocato');
+  function viewProva() {
+    if (ui.provaOk) return `${sectionHead('<span class="h1">Voglio provare</span>')}
+      <section class="card prova-ok"><h2>${icon('circle-check')} Grazie, richiesta inviata!</h2>
+        <p>Ti ricontatteremo al più presto al numero che hai lasciato per organizzare la tua prova.</p>
+        <div class="actions"><a class="btn primary" href="#/">${icon('home')} Torna alla home</a></div></section>`;
+    const u = me();
+    return `
+      ${sectionHead('<span class="h1">Voglio provare</span>')}
+      <p>Non hai mai giocato a pickleball, o vuoi provare con noi? Lascia i tuoi dati: ti ricontattiamo noi per organizzare una prova. Non serve registrarsi.</p>
+      <form data-form="voglio-provare" class="card prova-form">
+        <div class="row">
+          <label>Nome<input name="nome" required maxlength="40" autocomplete="given-name" value="${u ? esc(u.nome) : ''}"></label>
+          <label>Cognome<input name="cognome" required maxlength="40" autocomplete="family-name" value="${u ? esc(u.cognome) : ''}"></label>
+        </div>
+        <label>Numero di telefono<input name="tel" type="tel" required maxlength="25" autocomplete="tel" inputmode="tel" placeholder="Es. 333 1234567" value="${u ? esc(u.tel || '') : ''}"></label>
+        <label>Il tuo livello<select name="livello"><option value="0">Mai giocato</option>${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}">${k} · ${l}</option>`).join('')}</select></label>
+        <fieldset class="mu-courts"><legend>Giorni in cui potresti venire</legend>
+          ${GIORNI.map(g => `<label class="check"><input type="checkbox" name="giorni" value="${g}"> ${g}</label>`).join('')}
+        </fieldset>
+        <fieldset class="mu-courts"><legend>Orari</legend>
+          ${Object.entries(FASCE).map(([k, l]) => `<label class="check"><input type="checkbox" name="fasce" value="${k}"> ${l}</label>`).join('')}
+        </fieldset>
+        <label>Note<textarea name="note" rows="3" maxlength="500" placeholder="Es. vengo con un amico, preferisco dopo le 18, ho giocato a tennis"></textarea></label>
+        <label class="check"><input type="checkbox" name="consenso" value="1" required> Acconsento a essere ricontattato al numero indicato per organizzare la prova. I miei dati li vede solo l’organizzazione del circolo.</label>
+        <p class="form-error" hidden></p>
+        <div class="actions"><button class="btn primary big">${icon('send')} Invia la richiesta</button></div>
+      </form>`;
+  }
+  const waLink = tel => { let d = String(tel || '').replace(/[^0-9+]/g, '').replace(/^\+/, '').replace(/^00/, ''); if (/^3\d{8,9}$/.test(d)) d = '39' + d; return `https://wa.me/${d}`; };
+  // filtri e messaggio della pagina richieste (l'ultimo messaggio scritto resta su questo dispositivo)
+  const PR = { giorni: [], fasce: [], stato: 'nuove', sent: new Set(), msg: (() => { try { return localStorage.getItem('pbm-prova-msg') || ''; } catch (e) { return ''; } })() };
+  const provaMsg = x => (PR.msg || '').replace(/\{nome\}/gi, x.nome || '').replace(/\{cognome\}/gi, x.cognome || '');
+  const waText = x => `${waLink(x.tel)}?text=${encodeURIComponent(provaMsg(x))}`;
+  function provaFiltrate() {
+    return (S().prove || []).filter(x => (PR.stato === 'tutte' || x.stato !== 'contattata')
+      && (!PR.giorni.length || (x.giorni || []).some(g => PR.giorni.includes(g)))
+      && (!PR.fasce.length || (x.fasce || []).some(f => PR.fasce.includes(f))));
+  }
+  function viewProve() {
+    if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
+    const all = S().prove || [], list = provaFiltrate();
+    const rimasti = list.filter(x => !PR.sent.has(x.id));
+    const chip = (kind, val, label) => `<button type="button" class="btn small ${PR[kind].includes(val) ? 'primary' : ''}" data-action="prova-filtro" data-kind="${kind}" data-val="${val}">${label}</button>`;
+    const card = x => `<article class="card prova-card prova-${x.stato || 'nuova'}">
+        <p class="kicker">${new Date(x.at || 0).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+          ${x.stato === 'contattata' ? `<span class="badge done">${icon('check')} Contattata</span>` : '<span class="badge live">Da contattare</span>'}</p>
+        <h3>${esc(x.nome)} ${esc(x.cognome)}</h3>
+        <ul class="facts">
+          <li>${icon('phone')} <a href="tel:${esc(String(x.tel).replace(/[^0-9+]/g, ''))}">${esc(x.tel)}</a></li>
+          <li>${icon('chart-bar')} ${PROVA_LIV(x.livello)}</li>
+          <li>${icon('calendar')} ${(x.giorni || []).length ? (x.giorni || []).map(esc).join(', ') : 'Giorni non indicati'}</li>
+          <li>${icon('clock')} ${(x.fasce || []).length ? (x.fasce || []).map(f => FASCE[f] || esc(f)).join(', ') : 'Orari non indicati'}</li>
+        </ul>
+        ${x.note ? `<p class="mu-note">${esc(x.note)}</p>` : ''}
+        ${x.inviato ? `<p class="small muted">${icon('brand-whatsapp')} Ultimo WhatsApp: ${new Date(x.inviato).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
+        <div class="actions">
+          <a class="btn small primary" href="${waText(x)}" target="_blank" rel="noopener" data-action="prova-wa" data-id="${x.id}">${icon('brand-whatsapp')} ${PR.sent.has(x.id) ? 'Invia di nuovo' : 'Invia WhatsApp'}</a>
+          ${x.stato === 'contattata' ? `<button class="btn small" data-action="prova-stato" data-id="${x.id}" data-to="nuova">Segna come da contattare</button>`
+            : `<button class="btn small" data-action="prova-stato" data-id="${x.id}" data-to="contattata">${icon('check')} Segna come contattata</button>`}
+          <button class="btn small danger" data-action="prova-del" data-id="${x.id}">${icon('trash')} Elimina</button>
+        </div>
+      </article>`;
+    return `
+      <p><a href="#/admin">${icon('arrow-left')} Amministrazione</a></p>
+      ${sectionHead('<span class="h1">Richieste «Voglio provare»</span>')}
+      <p class="muted">Tutte le persone che hanno chiesto di provare (${all.length}). Le vedono solo gli admin.</p>
+      <section class="card prova-tools">
+        <h2>${icon('filter')} Filtra la lista</h2>
+        <p class="small">Giorni richiesti:</p><div class="actions tight">${GIORNI.map(g => chip('giorni', g, g.slice(0, 3))).join('')}</div>
+        <p class="small">Orari:</p><div class="actions tight">${Object.entries(FASCE).map(([k, l]) => chip('fasce', k, l)).join('')}</div>
+        <p class="small">Mostra:</p><div class="actions tight">
+          <button type="button" class="btn small ${PR.stato === 'nuove' ? 'primary' : ''}" data-action="prova-filtro" data-kind="stato" data-val="nuove">Da contattare</button>
+          <button type="button" class="btn small ${PR.stato === 'tutte' ? 'primary' : ''}" data-action="prova-filtro" data-kind="stato" data-val="tutte">Tutte</button>
+          ${PR.giorni.length || PR.fasce.length ? '<button type="button" class="btn small" data-action="prova-filtro" data-kind="reset">Togli i filtri</button>' : ''}</div>
+        <h2>${icon('brand-whatsapp')} Messaggio WhatsApp</h2>
+        <label>Testo (scrivi {nome} per mettere il nome di ciascuno)<textarea name="prova-msg" rows="4" maxlength="1000" data-change="prova-msg" placeholder="Ciao {nome}! Sabato mattina alle 10 facciamo una prova di pickleball al circolo: ti va di venire?">${esc(PR.msg)}</textarea></label>
+        <p class="muted small">Il messaggio parte dal tuo WhatsApp, una persona alla volta: a ogni tocco si apre WhatsApp con il testo già scritto, premi invia e torna qui per il prossimo.</p>
+        <div class="actions"><button type="button" class="btn primary" data-action="prova-next" ${rimasti.length && PR.msg.trim() ? '' : 'disabled'}>${icon('send')} Invia al prossimo (${rimasti.length} ${rimasti.length === 1 ? 'rimasto' : 'rimasti'} su ${list.length})</button>
+          ${PR.sent.size ? '<button type="button" class="btn small" data-action="prova-filtro" data-kind="ricomincia">Ricomincia il giro</button>' : ''}</div>
+      </section>
+      <section>${sectionHead(`Persone nella lista (${list.length})`)}${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : empty('Nessuna richiesta con questi filtri.', 'phone')}</section>`;
+  }
+
   // ---------- cerca partita ----------
   // Un socio apre una partita: giorno, ora, campo, singolare o doppio, chi cerca (uomini, donne o indifferente, in qualsiasi combinazione) e livelli. Gli altri si propongono;
   // chi l'ha aperta accetta o rifiuta (chi è rifiutato vede solo «Partita non ancora confermata»). Il campo NON si blocca subito:
@@ -2477,6 +2566,8 @@ const App = (() => {
       ${usersCard(users)}
       ${puntiCard()}
       ${scorersCard()}
+      <a class="card adm-link" href="#/prove">${icon('hand-stop')}<div><strong>Richieste «Voglio provare»</strong>${(s.prove || []).filter(x => x.stato !== 'contattata').length ? ` <span class="badge live">${(s.prove || []).filter(x => x.stato !== 'contattata').length} da contattare</span>` : ''}<br>
+        <span class="muted small">Chi ha lasciato i suoi dati per provare: telefono, livello, giorni e orari.</span></div>${icon('chevron-right')}</a>
       <a class="card adm-link" href="#/prenotazioni">${icon('calendar-search')}<div><strong>Prenotazioni</strong><br>
         <span class="muted small">Calendario con i giorni prenotati, elenco del giorno ed elenco completo di tutte le prenotazioni.</span></div>${icon('chevron-right')}</a>
       <div class="grid two">
@@ -2538,7 +2629,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, meetup: viewMeetups, partite: viewPartite, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, meetup: viewMeetups, partite: viewPartite, prova: viewProva, prove: viewProve, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
@@ -2583,6 +2674,8 @@ const App = (() => {
     if (muForm) muRedraw(muForm);
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !isAdmin(); });
+    document.querySelectorAll('[data-guest-only]').forEach(el => { el.hidden = !!me(); });
+    if (page !== 'prova') ui.provaOk = false;
     document.querySelectorAll('[data-scorer-only]').forEach(el => { el.hidden = !scorerNow(); });
     const u = me();
     // Badge dell'utente al centro dell'header: stelle fedeltà, medaglie, trofeo, racchetta.
@@ -2954,6 +3047,31 @@ const App = (() => {
       f.dataset.dirty = '1';
       muRedraw(f);
     },
+    'prova-filtro': d => {
+      if (d.kind === 'reset') { PR.giorni = []; PR.fasce = []; }
+      else if (d.kind === 'ricomincia') PR.sent.clear();
+      else if (d.kind === 'stato') PR.stato = d.val === 'tutte' ? 'tutte' : 'nuove';
+      else if (PR[d.kind]) PR[d.kind] = PR[d.kind].includes(d.val) ? PR[d.kind].filter(x => x !== d.val) : PR[d.kind].concat(d.val);
+      render();
+    },
+    // il link apre WhatsApp (dell'admin) con il testo pronto: qui si segna solo che è stato inviato
+    'prova-wa': (d, el) => {
+      const x = (S().prove || []).find(y => y.id === d.id);
+      if (x) el.href = waText(x);   // testo aggiornato a quello scritto adesso
+      if (!PR.msg.trim()) toast('Scrivi prima il messaggio nel riquadro in alto: per ora WhatsApp si apre senza testo.', 'err');
+      PR.sent.add(d.id);
+      window.Cloud.trialUpdate(d.id, { inviato: Date.now() }).catch(cloudError);
+    },
+    'prova-next': () => {
+      const x = provaFiltrate().find(y => !PR.sent.has(y.id));
+      if (!x || !PR.msg.trim()) return;
+      window.open(waText(x), '_blank', 'noopener');
+      PR.sent.add(x.id);
+      window.Cloud.trialUpdate(x.id, { inviato: Date.now() }).catch(cloudError);
+      toast(`WhatsApp aperto per ${x.nome} ${x.cognome}: premi invia, poi torna qui per il prossimo.`, 'ok');
+    },
+    'prova-stato': d => window.Cloud.trialUpdate(d.id, { stato: d.to === 'contattata' ? 'contattata' : 'nuova' }).catch(cloudError),
+    'prova-del': d => { if (confirm('Eliminare questa richiesta?')) window.Cloud.trialDelete(d.id).catch(cloudError); },
     'mu-new': () => meetupForm(null),
     'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
     'mu-delete': d => {
@@ -3099,6 +3217,7 @@ const App = (() => {
   const changes = {
     'entry-kind': el => { const g = el.form.querySelector('.guest-fields'); if (g) g.hidden = el.value !== '__guest'; },
     'book-date': el => { if (el.value) { ui.date = el.value; render(); } },
+    'prova-msg': el => { PR.msg = el.value; try { localStorage.setItem('pbm-prova-msg', el.value); } catch (e) { /* non salvato */ } },
     'mu-redraw': el => { if (el.form) { el.form.dataset.dirty = '1'; muRedraw(el.form); } },
     'date-native': el => { const t = el.closest('.date-field').querySelector('input[data-date]'); if (t && el.value) t.value = itDate(el.value); },
     rank: el => { ui.rank[el.dataset.key] = el.value; render(); },
@@ -3350,6 +3469,16 @@ const App = (() => {
       save();
       toast('Finale composta.', 'ok');
     },
+    'voglio-provare': (v, f) => {
+      if (!String(v.nome || '').trim() || !String(v.cognome || '').trim()) return formError(f, 'Scrivi nome e cognome.');
+      if (!/^[+0-9 ./()-]{6,25}$/.test(String(v.tel || '').trim())) return formError(f, 'Scrivi un numero di telefono valido.');
+      if (!f.elements.consenso.checked) return formError(f, 'Serve il consenso per essere ricontattato.');
+      const btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
+      window.Cloud.sendTrial({ nome: v.nome, cognome: v.cognome, tel: v.tel, livello: v.livello, note: v.note,
+        giorni: [...f.querySelectorAll('input[name=giorni]:checked')].map(x => x.value), fasce: [...f.querySelectorAll('input[name=fasce]:checked')].map(x => x.value) })
+        .then(() => { ui.provaOk = true; render(); window.scrollTo(0, 0); })
+        .catch(() => { if (btn) btn.disabled = false; formError(f, 'Invio non riuscito: controlla la connessione e riprova.'); });
+    },
     partita: (v, f) => {
       const s = S(), u = me();
       if (!u || u.pending) return;
@@ -3524,7 +3653,7 @@ const App = (() => {
 
   // Azioni consentite senza essere amministratori.
   const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'mu-ok', 'notice-open', 'pm-new', 'pm-edit', 'pm-join', 'pm-withdraw', 'pm-accept', 'pm-reject', 'pm-drop', 'pm-close', 'pm-cancel', 'google-login', 'code-new', 'sel-socio']);
-  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level', 'partita']);
+  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level', 'partita', 'voglio-provare']);
   Object.assign(actions, window.Referto.actions);
   Object.assign(forms, window.Referto.forms);
   Object.keys(window.Referto.actions).forEach(a => PUBLIC.add(a));
@@ -3557,6 +3686,13 @@ const App = (() => {
 
   // Modifiche non ancora salvate nella scheda: gli aggiornamenti dal database aspettano il salvataggio.
   document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('form.scheda'); if (f) f.dataset.dirty = '1'; });
+  // messaggio WhatsApp delle richieste «Voglio provare»: si aggiorna mentre si scrive, senza ridisegnare la pagina
+  document.addEventListener('input', e => {
+    if (e.target.name !== 'prova-msg') return;
+    PR.msg = e.target.value;
+    const b = $app.querySelector('[data-action=prova-next]');
+    if (b) b.disabled = !PR.msg.trim() || !provaFiltrate().some(y => !PR.sent.has(y.id));
+  });
 
   document.addEventListener('submit', e => {
     const f = e.target, name = f.dataset.form;
