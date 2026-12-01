@@ -281,3 +281,34 @@
 [data-theme="erba"] .btn { text-transform: uppercase; letter-spacing: .06em; font-size: .82rem; font-weight: 600; }
 [data-theme="erba"] .btn.primary:hover { background: #3a1f55; }
 [data-theme="erba"] .badge.live { background: #2b6a37; color: #fff; }
+/* Pickleball: campo blu con la kitchen verde, righe bianche, pallina gialla forata e racchetta arancione */
+[data-theme="pickleball"] {
+  --bg: #eef4fb; --surface: #ffffff; --surface-2: #f4f8fd; --text: #0f1f38; --muted: #536179; --border: #d6e2f0;
+  --primary: #1f5fae; --primary-ink: #ffffff; --primary-soft: #e1ecf9; --accent: #dff21f; --accent-ink: #0f1f38;
+  --ok: #1f8a5c; --ok-soft: #e0f3ea; --danger: #c0392b; --danger-soft: #fcebea; --warn-soft: #fff6d6;
+  --top-bg: #14233d; --top-ink: #ffffff;
+  --hero-bg: linear-gradient(rgba(10, 20, 40, .30), rgba(10, 20, 40, .30)), url(../img/themes/pickleball.svg) 74% center / cover, #1f5fae;
+  --hero-ink: #ffffff;
+  --slot-free: #dff3e8; --slot-free-b: #8fd0ad; --slot-busy: #fde3d3; --slot-busy-b: #f3a77a; --slot-busy-ink: #a6420c; --slot-sel: #dff21f; --slot-sel-ink: #0f1f38;
+  --radius: 14px; --radius-btn: 999px; --font: "Outfit", system-ui, sans-serif; --font-head: "Archivo Black", "Outfit", sans-serif; --head-weight: 400;
+  --shadow: 0 1px 2px rgba(15, 31, 56, .06), 0 10px 24px -14px rgba(31, 95, 174, .35);
+  color-scheme: light;
+}
+/* sfondo: tanti piccoli fori come sulla pallina */
+[data-theme="pickleball"] body { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='6' cy='7' r='1.6' fill='%231f5fae' opacity='.06'/%3E%3Ccircle cx='19' cy='19' r='1.4' fill='%232fa37a' opacity='.07'/%3E%3C/svg%3E") 0 0 / 26px 26px, #eef4fb; }
+/* barra in alto: riga bianca e striscia verde «kitchen» */
+[data-theme="pickleball"] .topbar { box-shadow: 0 3px 0 #ffffff, 0 9px 0 #2fa37a; }
+[data-theme="pickleball"] :is(h1, .h1) { text-transform: uppercase; letter-spacing: .01em; }
+[data-theme="pickleball"] .hero { text-shadow: 0 1px 3px rgba(10, 20, 40, .5); border: 5px solid #ffffff; box-shadow: 0 0 0 4px #2f8f5b; }
+[data-theme="pickleball"] .hero-ball { display: none; }
+[data-theme="pickleball"] .hero .btn.primary { background: #dff21f; border-color: #dff21f; color: #0f1f38; text-shadow: none; }
+[data-theme="pickleball"] .hero .btn:not(.primary) { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .7); color: #fff; }
+[data-theme="pickleball"] .btn { font-weight: 700; }
+[data-theme="pickleball"] .btn.primary { box-shadow: 0 3px 0 #14233d; }
+[data-theme="pickleball"] .btn.primary:active { transform: translateY(2px); box-shadow: 0 1px 0 #14233d; }
+/* schede con la riga verde della kitchen in alto */
+[data-theme="pickleball"] .card { border-top: 5px solid #2fa37a; }
+[data-theme="pickleball"] .mainnav a.on { background: #dff21f; color: #0f1f38; }
+[data-theme="pickleball"] .badge.live { background: #ff7a29; color: #fff; }
+[data-theme="pickleball"] .kicker { color: #2f8f5b; }
+[data-theme="pickleball"] .hero .kicker { color: #dff21f; opacity: 1; }

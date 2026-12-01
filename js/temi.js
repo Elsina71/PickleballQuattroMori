@@ -131,6 +131,11 @@ const Temi = (() => {
   "desc": "Campo in terra battuta: mattone, righe bianche e verde scuro.",
   "fonts": "family=Fraunces:wght@600;700&family=DM+Sans:wght@400;500;700"
  },
+ "pickleball": {
+  "nome": "Pickleball",
+  "desc": "Campo blu con la kitchen verde, pallina gialla forata e racchetta.",
+  "fonts": "family=Archivo+Black&family=Outfit:wght@400;600;700"
+ },
  "erba": {
   "nome": "Erba",
   "desc": "Prato all’inglese a strisce, viola e crema, titoli classici.",
