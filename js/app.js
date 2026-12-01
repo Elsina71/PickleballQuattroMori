@@ -381,8 +381,8 @@ const App = (() => {
     const owner = isAdmin() ? (sel.blocked ? null : sel.userId || (orig ? orig.userId : u.id)) : u.id;
     const soci = sel.soci || [];
     const sociFields = sel.blocked ? '' : `<fieldset class="soci"><legend>Con chi giochi <span class="muted small">(facoltativo, fino a 3 soci)</span></legend>
-      ${[0, 1, 2].map(i => `<select name="socio${i}" data-change="sel-socio" data-i="${i}" aria-label="Compagno ${i + 1}"><option value="">—</option>${playerOptions(x => x.id !== owner && (x.id === soci[i] || !soci.includes(x.id)), soci[i])}</select>`).join('')}
-      <p class="muted small">La partita conta anche per loro (profilo, punti e traguardi).</p></fieldset>`;
+      ${[0, 1, 2].map(i => `<select name="socio${i}" data-change="sel-socio" data-i="${i}" aria-label="Compagno ${i + 1}"><option value="">—</option>${playerOptions(x => x.iscritto && x.id !== owner && (x.id === soci[i] || !soci.includes(x.id)), soci[i])}</select>`).join('')}
+      <p class="muted small">Nell’elenco ci sono solo i soci iscritti all’app: la partita conta anche per loro (profilo, punti e traguardi). Chi non è iscritto non si può inserire.</p></fieldset>`;
     return `<h3>${icon(orig ? 'pencil' : 'calendar-plus')} ${orig ? 'Modifica prenotazione' : 'Riepilogo della prenotazione'}</h3><div class="summary-body"><div>
       ${orig ? `<p class="muted small">Prenotazione di <strong>${esc(orig.blocked ? 'blocco: ' + orig.blocked : userName(orig.userId))}</strong>: ${esc(bookingText(orig))}.
         Tocca gli slot per spostarla o cambiarne la durata.</p>` : ''}
@@ -590,7 +590,8 @@ const App = (() => {
       if (same >= Number(s.settings.maxGiorno)) return toast(`Hai già ${same} prenotazioni in questo giorno (massimo ${s.settings.maxGiorno}).`, 'err');
     }
     const data = { courtId: sel.courtId, date: sel.date, from: sel.from, to: sel.to, userId: owner, blocked: isAdmin() ? (sel.blocked || '').trim() : '' };
-    data.soci = data.blocked ? [] : [...new Set((sel.soci || []).filter(id => id && id !== owner))].slice(0, 3);
+    const iscr = id => { const x = s.users.find(y => y.id === id); return !!(x && x.iscritto); };
+    data.soci = data.blocked ? [] : [...new Set((sel.soci || []).filter(id => id && id !== owner && iscr(id)))].slice(0, 3);
     if (orig) {
       const before = bookingText(orig);
       if (!confirm(`Salvare le modifiche?\nPrima: ${before}\nOra: ${bookingText(data)}`)) return;
@@ -1554,7 +1555,10 @@ const App = (() => {
     if (dataFixed || !Store.ready || !isAdmin() || (window.Cloud && !Cloud.allUsers)) return false;
     dataFixed = true;
     const a = adoptGuests(), b = mergeDuplicates();
-    return a || b;
+    // soci con account (email) registrati prima di questa versione: si segnano "iscritti" (compagni di gioco e punti)
+    let c = false;
+    S().users.forEach(u => { if (u.email && !u.iscritto) { u.iscritto = true; c = true; } });
+    return a || b || c;
   }
 
   // Livello di gioco facoltativo: il trattino vuol dire nessun livello.

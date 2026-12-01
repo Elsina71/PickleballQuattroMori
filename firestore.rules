@@ -37,12 +37,15 @@ service cloud.firestore {
     match /players/{uid} {
       allow read: if true;
       allow write: if isAdmin();
+      // "iscritto" = socio con account: lo mette solo il socio stesso, per il proprio profilo
       allow create, update: if isSelf(uid)
-        && data().keys().hasOnly(['nome', 'cognome', 'sesso'])
+        && data().keys().hasOnly(['nome', 'cognome', 'sesso', 'iscritto'])
+        && data().get('iscritto', true) == true
         && shortText(data().nome, 60) && shortText(data().cognome, 60) && data().sesso in ['M', 'F'];
       // Il gestore tornei inserisce i giocatori senza account (sesso facoltativo nei tornei open).
       allow create, update: if isTourAdmin()
-        && data().keys().hasOnly(['nome', 'cognome', 'sesso'])
+        && data().keys().hasOnly(['nome', 'cognome', 'sesso', 'iscritto'])
+        && data().get('iscritto', false) == (request.method == 'update' && resource.data.get('iscritto', false))
         && shortText(data().nome, 60) && shortText(data().cognome, 60) && data().sesso in ['M', 'F', ''];
     }
 
@@ -71,9 +74,17 @@ service cloud.firestore {
 
     // Un documento per ogni mezz'ora prenotata (campo/giorno/ora): se lo slot è già occupato
     // da un altro la creazione è rifiutata. Ognuno può modificare e cancellare solo i propri slot.
+    // compagno di gioco: deve essere un socio iscritto all'app (con account)
+    function iscritto(uid) {
+      return uid is string && exists(/databases/$(database)/documents/players/$(uid))
+        && get(/databases/$(database)/documents/players/$(uid)).data.get('iscritto', false) == true;
+    }
     function validSlot(id) {
       return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked', 'first', 'soci'])
-        && (!('soci' in data()) || (data().soci is list && data().soci.size() <= 3 && data().first == true))
+        && (!('soci' in data()) || (data().soci is list && data().soci.size() <= 3 && data().first == true
+          && (data().soci.size() < 1 || iscritto(data().soci[0]))
+          && (data().soci.size() < 2 || iscritto(data().soci[1]))
+          && (data().soci.size() < 3 || iscritto(data().soci[2]))))
         && id == data().date + '_' + data().courtId + '_' + data().start
         && data().from <= data().start && data().start < data().to
         && data().userId == request.auth.uid && data().blocked == '';

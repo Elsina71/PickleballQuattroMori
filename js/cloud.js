@@ -76,7 +76,7 @@ function rebuild() {
   st.users = Object.entries(raw.players).map(([id, p]) => {
     const priv = raw.users[id] || {};
     return {
-      id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '',
+      id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '', iscritto: !!p.iscritto,
       email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '', verificata: !!priv.verificata, approvato: !!priv.approvato, livello: Number(priv.livello) || 0,
       role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin'
         : raw.tourAdmins.has(id) || (user && id === user.uid && isTourAdmin) ? 'tornei' : 'user'
@@ -97,7 +97,13 @@ function rebuild() {
     id, entries: entries.filter(e => e.tid === id).map(({ tid, ...e }) => e)
   })));
   last = shapes(st);
+  // soci registrati prima di questa versione: il proprio profilo si segna "iscritto" al primo accesso
+  if (user && raw.players[user.uid] && !raw.players[user.uid].iscritto && !markedReg) {
+    markedReg = true;
+    updateDoc(doc(db, 'players', user.uid), { iscritto: true }).catch(() => { markedReg = false; });
+  }
 }
+let markedReg = false;
 
 function listen(name, ref, apply) {
   return onSnapshot(ref, snap => {
@@ -239,6 +245,8 @@ function shapes(st) {
   d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
     d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
+    // socio iscritto all'app (ha un account): solo lui può essere indicato come compagno e prendere punti
+    if (u.iscritto) d.players[u.id].iscritto = true;
     if (u.email || u.tel || u.tema || u.livello) {
       d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };
       if (u.livello) d.users[u.id].livello = Number(u.livello);
@@ -351,7 +359,7 @@ async function googleLogin() {
 async function completeProfile(v) {
   if (!user) throw new Error('Accedi prima.');
   if (!['M', 'F'].includes(v.sesso)) throw new Error('Indica il sesso.');
-  await setDoc(doc(db, 'players', user.uid), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso });
+  await setDoc(doc(db, 'players', user.uid), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, iscritto: true });
   await setDoc(doc(db, 'users', user.uid), Object.assign({ email: user.email || '', tel: (v.tel || '').trim(), tema: '' }, user.emailVerified ? { verificata: true } : {}));
 }
 // Attività del socio per il profilo: prenotazioni fatte (anche passate) e quelle in cui è stato indicato come compagno.
@@ -373,7 +381,7 @@ async function register(v) {
   let cred;
   try { cred = await createUserWithEmailAndPassword(auth, v.email.trim(), v.password); } catch (e) { throw authError(e); }
   const id = cred.user.uid;
-  await setDoc(doc(db, 'players', id), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso });
+  await setDoc(doc(db, 'players', id), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, iscritto: true });
   await setDoc(doc(db, 'users', id), { email: cred.user.email, tel: (v.tel || '').trim(), tema: v.tema || '' });
   try { await sendEmailVerification(cred.user); } catch (e) { console.error(e); }
 }
