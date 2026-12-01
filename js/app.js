@@ -2248,6 +2248,18 @@ const App = (() => {
       </form></section>`;
   }
 
+  // ---------- campi (admin): nome, visibilità, giorni e orari di apertura ----------
+  function viewCourts() {
+    if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
+    const s = S();
+    return `
+      <p><a href="#/admin">${icon('arrow-left')} Amministrazione</a></p>
+      ${sectionHead('<span class="h1">Campi</span>', `<button class="btn primary" data-action="court-add">${icon('plus')} Aggiungi campo</button>`)}
+      <p class="muted">Per ogni campo: nome, visibilità (i campi nascosti non sono prenotabili) e orari di apertura giorno per giorno. Si prenota a mezz’ore.</p>
+      ${s.courts.length ? `<div class="grid two courts-grid">${s.courts.map(c => `<section class="card">${courtForm(c)}</section>`).join('')}</div>` : empty('Nessun campo: aggiungine uno.', 'layout-grid')}
+      <p class="muted small">Per bloccare degli slot (manutenzione, lezioni, eventi) vai su <a href="#/prenota">Prenota</a>, seleziona gli slot e scrivi il motivo nel riepilogo. I campi dei meetup si bloccano da soli.</p>`;
+  }
+
   function viewAdmin() {
     if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
     const s = S(), st = s.settings;
@@ -2258,6 +2270,8 @@ const App = (() => {
       ${usersCard(users)}
       ${puntiCard()}
       ${scorersCard()}
+      <a class="card adm-link" href="#/campi">${icon('layout-grid')}<div><strong>Campi</strong><br>
+        <span class="muted small">Crea i campi, scegli quali sono prenotabili e imposta giorni e orari di apertura.</span></div>${icon('chevron-right')}</a>
       <a class="card adm-link" href="#/prenotazioni">${icon('calendar-search')}<div><strong>Prenotazioni</strong><br>
         <span class="muted small">Calendario con i giorni prenotati, elenco del giorno ed elenco completo di tutte le prenotazioni.</span></div>${icon('chevron-right')}</a>
       <div class="grid two">
@@ -2278,13 +2292,6 @@ const App = (() => {
             <label>Avviso in home<textarea name="avviso" rows="2">${esc(st.avviso)}</textarea></label>
             <div class="actions"><button class="btn primary">Salva</button></div>
           </form>
-        </section>
-        <section class="card">
-          <h2>${icon('layout-grid')} Campi</h2>
-          <p class="muted small">Per ogni campo: nome, visibilità (i campi nascosti non sono prenotabili) e orari di apertura giorno per giorno. Si prenota a mezz’ore.</p>
-          ${s.courts.map(courtForm).join('')}
-          <div class="actions"><button class="btn" data-action="court-add">${icon('plus')} Aggiungi campo</button></div>
-          <p class="muted small">Per bloccare degli slot (manutenzione, lezioni, eventi) vai su Prenota, seleziona gli slot e scrivi il motivo nel riepilogo.</p>
         </section>
         <section class="card">
           <h2>${icon('list-numbers')} Tipologie di torneo e punti</h2>
@@ -2326,7 +2333,7 @@ const App = (() => {
 
   // ---------- rendering ----------
 
-  const VIEWS = { '': viewHome, meetup: viewMeetups, prenota: viewBook, prenotazioni: viewAdminBookings, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
+  const VIEWS = { '': viewHome, meetup: viewMeetups, prenota: viewBook, prenotazioni: viewAdminBookings, campi: viewCourts, tornei: viewTournaments, classifiche: viewRanking, corsi: viewCourses, profilo: viewProfile, admin: viewAdmin };
 
   let themeFor = null;
   const started = Date.now();
