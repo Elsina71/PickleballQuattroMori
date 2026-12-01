@@ -78,6 +78,7 @@ function rebuild() {
     return {
       id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '', iscritto: !!p.iscritto,
       email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '', verificata: !!priv.verificata, approvato: !!priv.approvato, livello: Number(priv.livello) || 0,
+      codice: priv.codice || '', soloCodice: !!priv.soloCodice,
       role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin'
         : raw.tourAdmins.has(id) || (user && id === user.uid && isTourAdmin) ? 'tornei' : 'user'
     };
@@ -247,9 +248,12 @@ function shapes(st) {
     d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
     // socio iscritto all'app (ha un account): solo lui può essere indicato come compagno e prendere punti
     if (u.iscritto) d.players[u.id].iscritto = true;
-    if (u.email || u.tel || u.tema || u.livello) {
+    if (u.email || u.tel || u.tema || u.livello || u.codice || u.soloCodice || u.approvato || u.verificata) {
       d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };
       if (u.livello) d.users[u.id].livello = Number(u.livello);
+      // codice personale e account "solo codice": li scrive il server, qui si conservano
+      if (u.codice) d.users[u.id].codice = u.codice;
+      if (u.soloCodice) d.users[u.id].soloCodice = true;
       if (u.verificata) d.users[u.id].verificata = true;
       if (u.approvato) d.users[u.id].approvato = true;
     }
@@ -335,6 +339,10 @@ const authError = e => new Error(AUTH_ERRORS[e.code] || 'Operazione non riuscita
 async function myCode(nuovo) {
   try { return (await httpsCallable(fns, 'codiceMio')({ nuovo: !!nuovo })).data.codice; } catch (e) { throw fnError(e); }
 }
+// Account con solo codice per un giocatore inserito a mano (admin o gestore tornei).
+async function createCodeAccount(playerId) {
+  try { return (await httpsCallable(fns, 'creaAccountCodice')({ playerId })).data.codice; } catch (e) { throw fnError(e); }
+}
 async function codeLogin(codice) {
   let token;
   try { token = (await httpsCallable(fns, 'codiceAccesso')({ codice })).data.token; } catch (e) { throw fnError(e); }
@@ -343,7 +351,7 @@ async function codeLogin(codice) {
 // errori dei nostri programmi: messaggio in italiano; programma non ancora pubblicato o non raggiungibile: avviso chiaro
 const fnError = e => {
   const m = (e && e.message) || '';
-  const ours = /[àèéìòù]|Codice|codice|Accedi|Completa|Troppi|riprova/.test(m);
+  const ours = /[àèéìòù]|Codice|codice|Accedi|Completa|Troppi|riprova|iocatore|organizzazione/.test(m);
   return new Error(ours ? m : 'Accesso con il codice non ancora attivo (o connessione assente): riprova più tardi.');
 };
 async function googleLogin() {
@@ -468,7 +476,7 @@ window.Cloud = {
   countBookings,
   login,
   register,
-  myCode, codeLogin, googleLogin, completeProfile, myActivity,
+  myCode, codeLogin, googleLogin, completeProfile, myActivity, createCodeAccount,
   logout: () => signOut(auth),
   resetPassword
 };

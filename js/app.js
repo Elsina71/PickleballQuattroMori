@@ -1018,7 +1018,7 @@ const App = (() => {
     const counts = rot ? `<p class="muted small">${['M', 'F'].map(k => `${SESSI[k] === 'Uomo' ? 'Uomini' : 'Donne'}: <strong>${list.filter(e => entrySex(e) === k).length}</strong>`).join(' · ')}</p>` : '';
     return `${counts}<div class="table-wrap"><table class="standings">
       <thead><tr><th>#</th><th>${isPairs(t) ? 'Coppia' : 'Giocatore'}</th>${ind ? '<th>Sesso</th>' : ''}${rot && canTours() ? '<th>Livello</th>' : ''}<th>Punti ranking</th>${canTours() && !t.seeds ? '<th></th>' : ''}</tr></thead>
-      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${canTours() && !isPairs(t) && (e.guest || !(S().users.find(u => u.id === e.p1) || {}).email) ? ' <span class="chip">senza account</span>' : ''}</td>
+      <tbody>${list.map((e, i) => `<tr><td>${i + 1}</td><td class="name">${entryLabel(t, e.id)}${canTours() && !isPairs(t) && (e.guest || !((S().users.find(u => u.id === e.p1) || {}).email || (S().users.find(u => u.id === e.p1) || {}).soloCodice)) ? ' <span class="chip">senza account</span>' : ''}</td>
         ${ind ? `<td>${SESSI[entrySex(e)] || '—'}</td>` : ''}${rot && canTours() ? `<td>${Logic.LIVELLI[e.livello] || '—'}</td>` : ''}<td>${pts(e)}</td>
         ${canTours() && !t.seeds ? `<td class="right"><button class="link" data-action="entry-edit" data-id="${t.id}" data-entry="${e.id}">modifica</button> <button class="link danger" data-action="entry-remove" data-id="${t.id}" data-entry="${e.id}">rimuovi</button></td>` : ''}</tr>`).join('')}</tbody>
     </table></div>
@@ -1961,6 +1961,7 @@ const App = (() => {
   }
 
   function codeBlock(u) {
+    if (u.codice && ui.code[u.id] === undefined) ui.code[u.id] = u.codice;
     const c = ui.code[u.id];
     if (c === undefined) { ui.code[u.id] = null; window.Cloud.myCode(false).then(x => { ui.code[u.id] = x; render(); }).catch(e => { ui.code[u.id] = { err: e.message }; render(); }); }
     const val = c && typeof c === 'string' ? c : null;
@@ -2019,6 +2020,23 @@ const App = (() => {
           <button class="btn primary big wide">Salva e continua</button>
         </form>
         <div class="actions"><button class="btn" data-action="logout">${icon('logout')} Esci</button></div></section></div>`;
+  }
+
+  // Giocatore inserito a mano: il server gli crea un account con solo il codice di accesso (niente email).
+  // Si chiede il codice appena la scheda è nel database e lo si mostra all'organizzatore da consegnare al giocatore.
+  function guestCode(id, tries) {
+    const u = S().users.find(x => x.id === id);
+    if (!u || u.email) return;
+    window.Cloud.createCodeAccount(id).then(c => {
+      openDialog(`<h2>${icon('key')} Account creato</h2>
+        <p><strong>${esc(u.nome + ' ' + u.cognome)}</strong> può entrare nell’app con il codice:</p>
+        <p class="code-big">${c.split('').map(ch => `<span>${esc(ch)}</span>`).join('')}</p>
+        <p class="muted small">Consegnalo al giocatore: <strong>Accedi → Entra con il codice</strong>. Lo ritrovi sempre in Admin → Utenti e giocatori.</p>
+        <div class="actions"><button class="btn primary" data-action="close-dialog">Ok</button></div>`);
+    }).catch(e => {
+      if ((tries || 0) < 3 && /Giocatore|giocatore non/.test(e.message)) return setTimeout(() => guestCode(id, (tries || 0) + 1), 1500);
+      toast(`Account con codice non creato: ${e.message}`, 'err');
+    });
   }
 
   // codice mostrato subito dopo la registrazione
@@ -2157,7 +2175,7 @@ const App = (() => {
 
   // ---------- utenti (admin): elenco con ricerca, filtro, modifica ed eliminazione ----------
   function usersCard(users) {
-    const reg = users.filter(u => u.email).length;
+    const reg = users.filter(u => u.email || u.soloCodice).length;
     return `<section class="card users-card" id="utenti">
       <h2>${icon('users')} ${T("Utenti e giocatori")} <span class="muted small">${T("{0} registrati · {1} senza account", [reg, users.length - reg])}</span></h2>
       <div class="row users-tools">
@@ -2165,9 +2183,10 @@ const App = (() => {
         <label>${T("Mostra")}<select data-user-kind><option value="reg">${T("Solo registrati")}</option><option value="all">${T("Tutti")}</option><option value="guest">${T("Solo senza account")}</option></select></label>
       </div>
       <div class="table-wrap"><table class="standings users-table"><thead><tr><th>${T("Nome")}</th><th>${T("Email e telefono")}</th><th>${T("Ruolo")}</th><th></th></tr></thead>
-        <tbody>${users.map(u => `<tr data-reg="${u.email ? 1 : 0}" data-q="${esc([u.nome, u.cognome, u.email, u.tel].join(' ').toLowerCase())}" ${u.email ? '' : 'hidden'}>
+        <tbody>${users.map(u => `<tr data-reg="${u.email || u.soloCodice ? 1 : 0}" data-q="${esc([u.nome, u.cognome, u.email, u.tel, u.codice].join(' ').toLowerCase())}" ${u.email || u.soloCodice ? '' : 'hidden'}>
           <td class="name">${esc(u.cognome + ' ' + u.nome)}${u.sesso ? ` <span class="muted small">${u.sesso}</span>` : ''}</td>
-          <td class="small">${u.email ? esc(u.email) : '<span class="muted">' + T("senza account") + '</span>'}${u.tel ? `<br>${icon('phone')} <a href="tel:${esc(u.tel)}">${esc(u.tel)}</a>` : ''}
+          <td class="small">${u.email ? esc(u.email) : u.soloCodice ? `<span class="badge">${icon('key')} ${T("account solo codice")}</span>` : '<span class="muted">' + T("senza account") + '</span>'}${u.tel ? `<br>${icon('phone')} <a href="tel:${esc(u.tel)}">${esc(u.tel)}</a>` : ''}
+            ${u.codice ? `<br>${T("Codice")}: <code class="user-code">${esc(u.codice)}</code>` : !u.email && !u.soloCodice ? `<br><button class="btn small" data-action="user-code-account" data-id="${u.id}">${icon('key')} ${T("Crea account con codice")}</button>` : ''}
             ${u.email ? `<br>${u.approvato ? `<span class="badge ok">${T("Confermato dall’admin")}</span>` : u.verificata ? `<span class="badge ok">${T("Email confermata")}</span>`
               : `<span class="badge warn">${T("Email non confermata")}</span> <button class="btn small primary" data-action="user-approve" data-id="${u.id}">${icon('circle-check')} ${T("Conferma registrazione")}</button>`}` : ''}</td>
           <td>${u.email ? `<select data-change="user-role" data-id="${u.id}" ${u.id === me().id || Cloud.isMain(u.id) ? 'disabled' : ''}><option value="user">${T("Utente")}</option><option value="tornei" ${u.role === 'tornei' ? 'selected' : ''}>${T("Gestore tornei")}</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>${T("Admin")}</option></select>` : ''}</td>
@@ -2176,7 +2195,7 @@ const App = (() => {
       <form data-form="player-add" class="inline-form">
         <input name="nome" placeholder="${T("Nome")}" required><input name="cognome" placeholder="${T("Cognome")}" required>
         <select name="sesso" required><option value="">${T("Sesso")}</option><option value="M">${T("Uomo")}</option><option value="F">${T("Donna")}</option></select>
-        <button class="btn">${icon('user-plus')} ${T("Aggiungi giocatore senza account")}</button>
+        <button class="btn">${icon('user-plus')} ${T("Aggiungi giocatore (riceve un codice di accesso)")}</button>
       </form>
       <p class="muted small">${T("Ruoli: Admin gestisce tutto; Gestore tornei crea e gestisce solo i tornei. La password non si vede: con “Modifica” puoi inviare all’utente l’email per cambiarla.")}</p>
     </section>`;
@@ -2636,6 +2655,7 @@ const App = (() => {
     'google-login': async () => {
       try { await window.Cloud.googleLogin(); toast('Accesso effettuato.', 'ok'); render(); } catch (e) { toast(e.message, 'err'); }
     },
+    'user-code-account': d => guestCode(d.id),
     'code-new': async () => {
       if (!confirm('Creare un nuovo codice? Quello vecchio non funzionerà più.')) return;
       try { const c = await window.Cloud.myCode(true); ui.code[me().id] = c; render(); toast(`Nuovo codice: ${c}`, 'ok'); } catch (e) { toast(e.message, 'err'); }
@@ -2960,11 +2980,14 @@ const App = (() => {
         const pl = playerFor(guest);
         if (t.entries.some(x => x.id !== v.eid && x.p1 === pl.id)) return formError(f, 'Questo giocatore è già iscritto.');
         const data = { p1: pl.id, p2: null, guest: null, livello: Number(v.livello) || null };
+        const nuovo = !S().users.find(x => x.id === pl.id).email && !S().users.find(x => x.id === pl.id).codice;
         if (v.eid) Object.assign(t.entries.find(e => e.id === v.eid), data);
         else t.entries.push(Object.assign({ id: Store.uid('e') }, data));
         closeDialog();
         save();
-        return toast('Iscrizione salvata.', 'ok');
+        toast('Iscrizione salvata.', 'ok');
+        if (nuovo) setTimeout(() => guestCode(pl.id), 2500);
+        return;
       }
       if (!v.p1) return formError(f, 'Scegli il giocatore.');
       if (v.p2 && v.p2 === v.p1) return formError(f, 'Il compagno deve essere un’altra persona.');
@@ -3127,10 +3150,12 @@ const App = (() => {
       toast('Giocatore aggiornato.', 'ok');
     },
     'player-add': (v, f) => {
-      S().users.push({ id: Store.uid('u'), nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, email: '', pw: '', role: 'user', tel: '' });
+      const id = Store.uid('u');
+      S().users.push({ id, nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso, email: '', pw: '', role: 'user', tel: '' });
       f.reset();
       save();
-      toast('Giocatore aggiunto.', 'ok');
+      toast('Giocatore aggiunto: creo il suo account con il codice…', 'ok');
+      setTimeout(() => guestCode(id), 2500);
     }
   };
 
