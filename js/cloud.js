@@ -10,6 +10,8 @@
 //   notifiche/{id}       avvisi di prenotazioni modificate o cancellate (destinatario: utente o "admins")
 //   courses/{id}, enrollments/{corso_utente}   corsi e iscrizioni
 //   tournaments/{id}, entries/{id}             tornei e iscrizioni ai tornei
+//   archivio/{a01…}      tornei conclusi da più di 3 mesi, con le loro iscrizioni, raccolti in pochi documenti
+//                        (si leggono con poche letture invece di una per torneo e una per iscrizione)
 //   meetups/{id}         meetup (gioco libero organizzato dall'admin: giorno, orario, campi, gruppi per campo) — pubblici
 //   meetupIscr/{meetup_utente}  iscrizioni ai meetup (livello dichiarato, stato, livello e campo decisi dall'admin): l'interessato e gli admin
 //   amichevoli/{id}      partite amichevoli (scoresheet libero salvato): le vede chi ha giocato (vis = uid dei soci + chi l'ha creata)
@@ -51,9 +53,9 @@ const isMain = id => mainAdminUids.includes(id);
 
 // ---------- dati ricevuti dal database ----------
 
-const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {} };
+const raw = { amichevoli: {}, referti: {}, refertoCur: null, scorers: {}, articoli: null, settings: null, players: {}, users: {}, admins: new Set(), tourAdmins: new Set(), bookings: {}, courses: {}, enrollments: {}, tournaments: {}, entries: {}, notifiche: {}, meetups: {}, meetupIscr: {}, archivio: {} };
 const loaded = new Set();
-const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries', 'meetups'];
+const NEEDED = ['settings', 'players', 'bookings', 'courses', 'enrollments', 'tournaments', 'entries', 'meetups', 'archivio'];
 
 const refresh = () => window.App && window.App.refresh();
 
@@ -97,7 +99,15 @@ function rebuild() {
   st.tournaments = Object.entries(raw.tournaments).map(([id, t]) => Logic.normalize(Object.assign(JSON.parse(t.json), {
     id, entries: entries.filter(e => e.tid === id).map(({ tid, ...e }) => e)
   })));
+  // tornei in archivio (se lo stesso torneo è anche tra quelli "vivi", vale quello vivo)
+  const vivi = new Set(st.tournaments.map(t => t.id));
+  Object.keys(raw.archivio).sort().forEach(k => {
+    let list = [];
+    try { list = JSON.parse(raw.archivio[k].json) || []; } catch (e) { list = []; }
+    list.forEach(t => { if (t && t.id && !vivi.has(t.id)) { vivi.add(t.id); st.tournaments.push(Logic.normalize(Object.assign({}, t, { entries: (t.entries || []).map(e => Object.assign({}, e)) }))); } });
+  });
   last = shapes(st);
+  archiveSync();
   // soci registrati prima di questa versione: il proprio profilo si segna "iscritto" al primo accesso
   if (user && raw.players[user.uid] && !raw.players[user.uid].iscritto && !markedReg) {
     markedReg = true;
@@ -139,6 +149,7 @@ listen('enrollments', collection(db, 'enrollments'), s => { raw.enrollments = by
 listen('tournaments', collection(db, 'tournaments'), s => { raw.tournaments = byId(s); });
 listen('entries', collection(db, 'entries'), s => { raw.entries = byId(s); });
 listen('meetups', collection(db, 'meetups'), s => { raw.meetups = byId(s); });
+listen('archivio', collection(db, 'archivio'), s => { raw.archivio = byId(s); });
 // Prenotazioni: solo da ieri in avanti (quelle passate non servono e non si scaricano).
 const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('sv'); })();
 listen('bookings', query(collection(db, 'bookings'), where('date', '>=', yesterday)), s => { raw.bookings = byId(s); });
@@ -283,18 +294,62 @@ function shapes(st) {
       d.meetupIscr[`${id}_${x.uid}`] = doc;
     });
   });
+  const arch = [];
   st.tournaments.forEach(t => {
     const { entries, ...rest } = t;
-    d.tournaments[t.id] = { json: JSON.stringify(rest), open: !!t.iscrizioniAperte && !t.seeds };
-    entries.forEach(e => {
+    const docs = entries.map(e => {
       const doc = { tid: t.id, p1: e.p1 || null, p2: e.p2 || null };
       // Giocatore non registrato (inserito dall'organizzatore) e livello di gioco.
       if (e.guest) doc.guest = { nome: e.guest.nome, cognome: e.guest.cognome, sesso: e.guest.sesso || '' };
       if (e.livello) doc.livello = Number(e.livello);
-      d.entries[e.id] = doc;
+      return [e.id, doc];
     });
+    if (archivable(t)) { arch.push(Object.assign({}, rest, { id: t.id, entries: docs.map(([id, x]) => Object.assign({ id }, x, { tid: undefined })) })); return; }
+    d.tournaments[t.id] = { json: JSON.stringify(rest), open: !!t.iscrizioniAperte && !t.seeds };
+    docs.forEach(([id, x]) => { d.entries[id] = x; });
   });
+  d.archivio = packArchive(arch);
   return d;
+}
+
+// ---------- archivio dei tornei conclusi ----------
+// Un torneo concluso da più di 3 mesi va nell'archivio: pochi documenti da ~600 KB invece di un documento per torneo
+// e uno per ogni iscrizione. Se si riapre, torna tra i tornei normali.
+const ARCHIVIO_GIORNI = 90, ARCHIVIO_MAX = 600000;
+const archiveCut = () => { const x = new Date(); x.setDate(x.getDate() - ARCHIVIO_GIORNI); return x.toLocaleDateString('sv'); };
+const archivable = t => !!t.closed && !!t.data && t.data < archiveCut();
+function packArchive(list) {
+  const out = {};
+  let n = 1, cur = [], size = 2;
+  const flush = () => { if (cur.length) out['a' + String(n++).padStart(2, '0')] = { json: '[' + cur.join(',') + ']' }; cur = []; size = 2; };
+  list.sort((a, b) => ((a.data || '') + a.id).localeCompare((b.data || '') + b.id)).forEach(t => {
+    const s = JSON.stringify(t);
+    if (size + s.length > ARCHIVIO_MAX) flush();
+    cur.push(s); size += s.length + 1;
+  });
+  flush();
+  return out;
+}
+// Spostamento nell'archivio (e ritorno): lo fa chi gestisce i tornei, appena apre l'app.
+// Prima si scrive l'archivio, poi si cancellano i documenti singoli, così non si perde niente.
+let archiving = false;
+function archiveSync() {
+  // solo con tutti i dati arrivati: un archivio non ancora caricato non va mai riscritto
+  if (archiving || !user || !(isAdmin || isTourAdmin) || !last || !NEEDED.every(n => loaded.has(n))) return;
+  const want = last, wr = [];
+  Object.entries(want.archivio).forEach(([id, x]) => { if (!raw.archivio[id] || raw.archivio[id].json !== x.json) wr.push(['archivio', id, x]); });
+  const del = [];
+  Object.keys(raw.archivio).forEach(id => { if (!want.archivio[id]) del.push(['archivio', id]); });
+  ['tournaments', 'entries'].forEach(col => {
+    Object.entries(want[col]).forEach(([id, x]) => { if (!raw[col][id]) wr.push([col, id, x]); });
+    Object.keys(raw[col]).forEach(id => { if (!want[col][id]) del.push([col, id]); });
+  });
+  if (!wr.length && !del.length) return;
+  archiving = true;
+  (async () => {
+    for (const [col, id, x] of wr) await setDoc(ref(col, id), x);
+    for (const [col, id] of del) await deleteDoc(ref(col, id));
+  })().catch(onError).finally(() => { archiving = false; });
 }
 
 const ref = (col, id) => (col === 'data' ? doc(db, 'data', id) : doc(db, col, id));

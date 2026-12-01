@@ -211,6 +211,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isTourAdmin();
     }
+    // Archivio dei tornei conclusi da più di 3 mesi (pochi documenti grandi): pubblico, lo scrive chi gestisce i tornei.
+    match /archivio/{id} {
+      allow read: if true;
+      allow write: if isTourAdmin();
+    }
 
     match /entries/{id} {
       allow read: if true;
