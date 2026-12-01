@@ -229,3 +229,55 @@
   color-scheme: light;
 }
 [data-theme="semplice"] .topbar{border-bottom:1px solid #d9d9d9}[data-theme="semplice"] .hero-ball{display:none}[data-theme="semplice"] .hero .btn:not(.primary){background:#fff;border-color:#111}
+/* Terra rossa: campo in terra battuta, righe bianche e verde scuro (come nell'app del Tennis Team) */
+[data-theme="terrarossa"] {
+  --bg: #f5ede4; --surface: #fffbf6; --surface-2: #faf2e9; --text: #2a1a12; --muted: #6b5244; --border: #e9d7c5;
+  --primary: #a83f1b; --primary-ink: #ffffff; --primary-soft: #f8e1d5; --accent: #fbf3e8; --accent-ink: #173f2f;
+  --ok: #1d6b45; --ok-soft: #e1f0e6; --danger: #a8261c; --danger-soft: #fbe4df; --warn-soft: #fbf0d6;
+  --top-bg: #173f2f; --top-ink: #fffaf3;
+  --hero-bg: linear-gradient(rgba(60, 20, 6, .28), rgba(60, 20, 6, .28)), url(../img/themes/terrarossa.svg) center / cover, linear-gradient(135deg, #d0653a, #a5421e);
+  --hero-ink: #fffaf3;
+  --slot-free: #e4eee5; --slot-free-b: #a9c8b1; --slot-busy: #f5d8c9; --slot-busy-b: #e0a283; --slot-busy-ink: #8a2f12; --slot-sel: #dcef3e; --slot-sel-ink: #222a00;
+  --radius: 10px; --radius-btn: 8px; --font: "DM Sans", system-ui, sans-serif; --font-head: "Fraunces", Georgia, serif; --head-weight: 700;
+  --shadow: 0 1px 0 rgba(122, 43, 16, .06), 0 8px 20px -12px rgba(122, 43, 16, .18);
+  color-scheme: light;
+}
+[data-theme="terrarossa"] body { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='4' cy='5' r='.9' fill='%23a83f1b' opacity='.10'/%3E%3Ccircle cx='15' cy='14' r='.8' fill='%23a83f1b' opacity='.08'/%3E%3Ccircle cx='17' cy='4' r='.6' fill='%235a2a14' opacity='.08'/%3E%3C/svg%3E") 0 0 / 22px 22px, #f5ede4; }
+[data-theme="terrarossa"] .topbar { box-shadow: 0 2px 0 #fbf3e8, 0 6px 0 #b44a22; }
+[data-theme="terrarossa"] :is(h1, h2, h3, .h1) { letter-spacing: -.01em; }
+[data-theme="terrarossa"] .hero { text-shadow: 0 1px 2px rgba(60, 20, 6, .45); }
+[data-theme="terrarossa"] .hero-ball { display: none; }
+[data-theme="terrarossa"] .hero .btn.primary { background: #173f2f; border-color: #173f2f; color: #fffaf3; text-shadow: none; }
+[data-theme="terrarossa"] .hero .btn:not(.primary) { background: rgba(255, 250, 243, .16); border-color: rgba(255, 250, 243, .6); color: #fffaf3; }
+[data-theme="terrarossa"] .btn.primary { background: linear-gradient(180deg, #b84a22, #a03b18); border-color: #8f3415; color: #fff; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .14); }
+[data-theme="terrarossa"] .btn.primary:hover { background: #8f3415; }
+[data-theme="terrarossa"] .card { border-top: 4px solid #c4562b; }
+[data-theme="terrarossa"] .mainnav a.on { background: #b44a22; color: #fff; }
+[data-theme="terrarossa"] .badge.live { background: #173f2f; color: #fffaf3; }
+/* Erba: prato all'inglese a strisce, viola, verde e crema; titoli classici (come nell'app del Tennis Team) */
+[data-theme="erba"] {
+  --bg: #f6f2e6; --surface: #fffdf7; --surface-2: #faf6ec; --text: #1b2a1e; --muted: #59655a; --border: #e2d9c3;
+  --primary: #4b2a6b; --primary-ink: #ffffff; --primary-soft: #ede5f4; --accent: #2b6a37; --accent-ink: #ffffff;
+  --ok: #2b6a37; --ok-soft: #e2eedd; --danger: #a8261c; --danger-soft: #fbe4df; --warn-soft: #faf0d4;
+  --top-bg: #fffdf7; --top-ink: #4b2a6b;
+  --hero-bg: linear-gradient(rgba(20, 50, 25, .25), rgba(20, 50, 25, .25)), url(../img/themes/erba.svg) center / cover, repeating-linear-gradient(90deg, #3f7e46 0 60px, #4a8b4f 60px 120px);
+  --hero-ink: #fffdf4;
+  --slot-free: #e3eedb; --slot-free-b: #a3c495; --slot-busy: #ece3f3; --slot-busy-b: #c4afd9; --slot-busy-ink: #4b2a6b; --slot-sel: #4b2a6b; --slot-sel-ink: #ffffff;
+  --radius: 4px; --radius-btn: 3px; --font: "Libre Franklin", system-ui, sans-serif; --font-head: "Cormorant Garamond", Georgia, serif; --head-weight: 700;
+  --shadow: 0 1px 2px rgba(27, 42, 30, .06);
+  color-scheme: light;
+}
+[data-theme="erba"] body { background: repeating-linear-gradient(90deg, rgba(43, 106, 55, .03) 0 90px, transparent 90px 180px), #f6f2e6; }
+[data-theme="erba"] .topbar { border-bottom: 2px solid #4b2a6b; box-shadow: 0 2px 0 #fffdf7, 0 10px 0 #3f7e46; }
+[data-theme="erba"] .mainnav a.on { background: #2b6a37; color: #fff; }
+[data-theme="erba"] h1, [data-theme="erba"] .h1 { color: var(--primary); }
+[data-theme="erba"] .hero h1 { color: var(--hero-ink); }
+[data-theme="erba"] h2 { color: var(--accent); }
+[data-theme="erba"] .hero { text-shadow: 0 1px 2px rgba(10, 30, 15, .5); }
+[data-theme="erba"] .hero-ball { display: none; }
+[data-theme="erba"] .hero .btn.primary { background: #4b2a6b; border-color: #4b2a6b; color: #fff; text-shadow: none; }
+[data-theme="erba"] .hero .btn:not(.primary) { background: rgba(255, 253, 244, .16); border-color: rgba(255, 253, 244, .6); color: #fffdf4; }
+[data-theme="erba"] .card { box-shadow: inset 0 3px 0 var(--accent), inset 0 5px 0 var(--surface), inset 0 6px 0 var(--primary), var(--shadow); padding-top: 20px; }
+[data-theme="erba"] .btn { text-transform: uppercase; letter-spacing: .06em; font-size: .82rem; font-weight: 600; }
+[data-theme="erba"] .btn.primary:hover { background: #3a1f55; }
+[data-theme="erba"] .badge.live { background: #2b6a37; color: #fff; }

@@ -126,6 +126,16 @@ const Temi = (() => {
   "desc": "I colori del campo: blu, verde e le righe bianche.",
   "fonts": "family=Exo+2:wght@400;600;700;800&family=Rajdhani:wght@400;700"
  },
+ "terrarossa": {
+  "nome": "Terra rossa",
+  "desc": "Campo in terra battuta: mattone, righe bianche e verde scuro.",
+  "fonts": "family=Fraunces:wght@600;700&family=DM+Sans:wght@400;500;700"
+ },
+ "erba": {
+  "nome": "Erba",
+  "desc": "Prato all’inglese a strisce, viola e crema, titoli classici.",
+  "fonts": "family=Cormorant+Garamond:wght@600;700&family=Libre+Franklin:wght@400;500;600"
+ },
  "semplice": {
   "nome": "Semplice",
   "desc": "Essenziale, bianco e nero, molto leggibile.",
@@ -143,7 +153,7 @@ const Temi = (() => {
     document.head.appendChild(l);
   }
   // Tema di partenza per chi apre l'app la prima volta.
-  const DEFAULT = 'kitchen';
+  const DEFAULT = 'erba';
   // save = true solo quando l'utente sceglie un tema (così chi non ha mai scelto vede sempre il tema di partenza).
   function apply(k, save) {
     if (!LIST[k]) k = DEFAULT;
