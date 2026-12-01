@@ -315,7 +315,10 @@ const AUTH_ERRORS = {
   'auth/email-already-in-use': 'Esiste già un account con questa email.',
   'auth/weak-password': 'La password deve avere almeno 6 caratteri.',
   'auth/too-many-requests': 'Troppi tentativi: riprova tra qualche minuto.',
-  'auth/network-request-failed': 'Connessione assente: riprova.'
+  'auth/network-request-failed': 'Connessione assente: riprova.',
+  'auth/operation-not-allowed': 'Questo tipo di accesso non è ancora attivo.',
+  'auth/unauthorized-domain': 'Accesso con Google non ancora attivo su questo indirizzo.',
+  'auth/account-exists-with-different-credential': 'Esiste già un account con questa email: entra con email e password.'
 };
 const authError = e => new Error(AUTH_ERRORS[e.code] || 'Operazione non riuscita: ' + (e.code || e.message));
 
@@ -329,7 +332,12 @@ async function codeLogin(codice) {
   try { token = (await httpsCallable(fns, 'codiceAccesso')({ codice })).data.token; } catch (e) { throw fnError(e); }
   try { await signInWithCustomToken(auth, token); } catch (e) { throw authError(e); }
 }
-const fnError = e => new Error(e && e.code === 'functions/not-found' && !/Codice/.test(e.message || '') ? 'Accesso con il codice non ancora attivo.' : (e && e.message) || 'Operazione non riuscita.');
+// errori dei nostri programmi: messaggio in italiano; programma non ancora pubblicato o non raggiungibile: avviso chiaro
+const fnError = e => {
+  const m = (e && e.message) || '';
+  const ours = /[àèéìòù]|Codice|codice|Accedi|Completa|Troppi|riprova/.test(m);
+  return new Error(ours ? m : 'Accesso con il codice non ancora attivo (o connessione assente): riprova più tardi.');
+};
 async function googleLogin() {
   const p = new GoogleAuthProvider();
   p.setCustomParameters({ prompt: 'select_account' });
