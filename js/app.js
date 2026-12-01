@@ -2253,7 +2253,6 @@ const App = (() => {
     if (!isAdmin()) return empty('Area riservata agli amministratori.', 'lock');
     const s = S();
     return `
-      <p><a href="#/admin">${icon('arrow-left')} Amministrazione</a></p>
       ${sectionHead('<span class="h1">Campi</span>', `<button class="btn primary" data-action="court-add">${icon('plus')} Aggiungi campo</button>`)}
       <p class="muted">Per ogni campo: nome, visibilità (i campi nascosti non sono prenotabili) e orari di apertura giorno per giorno. Si prenota a mezz’ore.</p>
       ${s.courts.length ? `<div class="grid two courts-grid">${s.courts.map(c => `<section class="card">${courtForm(c)}</section>`).join('')}</div>` : empty('Nessun campo: aggiungine uno.', 'layout-grid')}
@@ -2270,8 +2269,6 @@ const App = (() => {
       ${usersCard(users)}
       ${puntiCard()}
       ${scorersCard()}
-      <a class="card adm-link" href="#/campi">${icon('layout-grid')}<div><strong>Campi</strong><br>
-        <span class="muted small">Crea i campi, scegli quali sono prenotabili e imposta giorni e orari di apertura.</span></div>${icon('chevron-right')}</a>
       <a class="card adm-link" href="#/prenotazioni">${icon('calendar-search')}<div><strong>Prenotazioni</strong><br>
         <span class="muted small">Calendario con i giorni prenotati, elenco del giorno ed elenco completo di tutte le prenotazioni.</span></div>${icon('chevron-right')}</a>
       <div class="grid two">
