@@ -55,7 +55,8 @@ service cloud.firestore {
       allow read: if isSelf(uid) || isAdmin();
       allow write: if isAdmin();
       allow create, update: if isSelf(uid)
-        && data().keys().hasOnly(['email', 'tel', 'tema', 'verificata', 'approvato'])
+        && data().keys().hasOnly(['email', 'tel', 'tema', 'verificata', 'approvato', 'livello'])
+        && data().get('livello', 0) in [0, 1, 2, 3, 4, 5]
         && data().email == request.auth.token.email
         // "verificata" solo con l'email davvero confermata; "approvato" lo mette solo l'admin
         && (data().get('verificata', false) == false || request.auth.token.email_verified == true || (request.method == 'update' && resource.data.get('verificata', false) == true))
@@ -71,7 +72,8 @@ service cloud.firestore {
     // Un documento per ogni mezz'ora prenotata (campo/giorno/ora): se lo slot è già occupato
     // da un altro la creazione è rifiutata. Ognuno può modificare e cancellare solo i propri slot.
     function validSlot(id) {
-      return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked', 'first'])
+      return data().keys().hasOnly(['courtId', 'date', 'start', 'from', 'to', 'gid', 'userId', 'blocked', 'first', 'soci'])
+        && (!('soci' in data()) || (data().soci is list && data().soci.size() <= 3 && data().first == true))
         && id == data().date + '_' + data().courtId + '_' + data().start
         && data().from <= data().start && data().start < data().to
         && data().userId == request.auth.uid && data().blocked == '';
@@ -117,6 +119,11 @@ service cloud.firestore {
         && data().livello in [1, 2, 3, 4, 5];
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
+
+    // Codici personali di accesso: li legge e scrive solo il server (functions/).
+    match /codici/{id} { allow read, write: if false; }
+    match /codiciUtente/{id} { allow read, write: if false; }
+    match /codiciTentativi/{id} { allow read, write: if false; }
 
     match /courses/{id} {
       allow read: if true;

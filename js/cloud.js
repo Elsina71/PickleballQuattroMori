@@ -16,11 +16,12 @@
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
-  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, addDoc, query, where, getCountFromServer, updateDoc
+  doc, collection, onSnapshot, setDoc, deleteDoc, getDoc, getDocs, addDoc, query, where, getCountFromServer, updateDoc
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  signOut, sendPasswordResetEmail, sendEmailVerification
+  signOut, sendPasswordResetEmail, sendEmailVerification, signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signInWithRedirect
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { firebaseConfig, mainAdminUids } from './firebase-config.js';
 
@@ -37,7 +38,10 @@ try {
 }
 const auth = getAuth(app);
 auth.languageCode = 'it';
+// programmi sul server (functions/): accesso con il codice personale
+const fns = getFunctions(app, 'europe-west1');
 if (useEmulator) {
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 }
@@ -73,7 +77,7 @@ function rebuild() {
     const priv = raw.users[id] || {};
     return {
       id, nome: p.nome || '', cognome: p.cognome || '', sesso: p.sesso || '',
-      email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '', verificata: !!priv.verificata, approvato: !!priv.approvato,
+      email: priv.email || '', tel: priv.tel || '', tema: priv.tema || '', verificata: !!priv.verificata, approvato: !!priv.approvato, livello: Number(priv.livello) || 0,
       role: isMain(id) || raw.admins.has(id) || (user && id === user.uid && isAdmin) ? 'admin'
         : raw.tourAdmins.has(id) || (user && id === user.uid && isTourAdmin) ? 'tornei' : 'user'
     };
@@ -110,7 +114,8 @@ function groupBookings(docs) {
   const groups = {};
   Object.entries(docs).forEach(([id, b]) => {
     const gid = b.gid || id;
-    groups[gid] = groups[gid] || { id: gid, courtId: b.courtId, date: b.date, from: b.from || b.start, to: b.to || addMin(b.start, 30), userId: b.userId || null, blocked: b.blocked || '' };
+    groups[gid] = groups[gid] || { id: gid, courtId: b.courtId, date: b.date, from: b.from || b.start, to: b.to || addMin(b.start, 30), userId: b.userId || null, blocked: b.blocked || '', soci: [] };
+    if (b.first && Array.isArray(b.soci)) groups[gid].soci = b.soci.slice(0, 3);
   });
   return Object.values(groups);
 }
@@ -234,8 +239,9 @@ function shapes(st) {
   d.data.articoli = { json: JSON.stringify(st.articoli || []) };
   st.users.forEach(u => {
     d.players[u.id] = { nome: u.nome || '', cognome: u.cognome || '', sesso: u.sesso || '' };
-    if (u.email || u.tel || u.tema) {
+    if (u.email || u.tel || u.tema || u.livello) {
       d.users[u.id] = { email: u.email || '', tel: u.tel || '', tema: u.tema || '' };
+      if (u.livello) d.users[u.id].livello = Number(u.livello);
       if (u.verificata) d.users[u.id].verificata = true;
       if (u.approvato) d.users[u.id].approvato = true;
     }
@@ -245,6 +251,8 @@ function shapes(st) {
   st.bookings.forEach(b => {
     for (let t = b.from; t < b.to; t = addMin(t, 30)) {
       d.bookings[Store.slotId(b.date, b.courtId, t)] = { courtId: b.courtId, date: b.date, start: t, from: b.from, to: b.to, gid: b.id, userId: b.userId || null, blocked: b.blocked || '', first: t === b.from };
+      // compagni di gioco (soci): solo sul primo slot, così si contano una volta
+      if (t === b.from && b.soci && b.soci.length) d.bookings[Store.slotId(b.date, b.courtId, t)].soci = b.soci.slice(0, 3);
     }
   });
   st.courses.forEach(c => {
@@ -259,6 +267,7 @@ function shapes(st) {
       const doc = { mid: id, uid: x.uid, livello: Number(x.livello) || 1, stato: x.stato || 'attesa', at: x.at || 0 };
       if (x.livelloAdmin) doc.livelloAdmin = Number(x.livelloAdmin);
       if (x.campo) doc.campo = x.campo;
+      if (x.presente) doc.presente = true;
       d.meetupIscr[`${id}_${x.uid}`] = doc;
     });
   });
@@ -309,6 +318,43 @@ const AUTH_ERRORS = {
   'auth/network-request-failed': 'Connessione assente: riprova.'
 };
 const authError = e => new Error(AUTH_ERRORS[e.code] || 'Operazione non riuscita: ' + (e.code || e.message));
+
+// ---------- accesso con il codice personale e con Google ----------
+// Il codice (4 caratteri) lo crea il server alla prima richiesta; con nuovo = true lo cambia.
+async function myCode(nuovo) {
+  try { return (await httpsCallable(fns, 'codiceMio')({ nuovo: !!nuovo })).data.codice; } catch (e) { throw fnError(e); }
+}
+async function codeLogin(codice) {
+  let token;
+  try { token = (await httpsCallable(fns, 'codiceAccesso')({ codice })).data.token; } catch (e) { throw fnError(e); }
+  try { await signInWithCustomToken(auth, token); } catch (e) { throw authError(e); }
+}
+const fnError = e => new Error(e && e.code === 'functions/not-found' && !/Codice/.test(e.message || '') ? 'Accesso con il codice non ancora attivo.' : (e && e.message) || 'Operazione non riuscita.');
+async function googleLogin() {
+  const p = new GoogleAuthProvider();
+  p.setCustomParameters({ prompt: 'select_account' });
+  try { await signInWithPopup(auth, p); } catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) return signInWithRedirect(auth, p);
+    if (e.code === 'auth/popup-closed-by-user') return;
+    throw authError(e);
+  }
+}
+// Primo accesso con Google: nome, cognome, sesso (e telefono) del nuovo socio.
+async function completeProfile(v) {
+  if (!user) throw new Error('Accedi prima.');
+  if (!['M', 'F'].includes(v.sesso)) throw new Error('Indica il sesso.');
+  await setDoc(doc(db, 'players', user.uid), { nome: v.nome.trim(), cognome: v.cognome.trim(), sesso: v.sesso });
+  await setDoc(doc(db, 'users', user.uid), Object.assign({ email: user.email || '', tel: (v.tel || '').trim(), tema: '' }, user.emailVerified ? { verificata: true } : {}));
+}
+// Attività del socio per il profilo: prenotazioni fatte (anche passate) e quelle in cui è stato indicato come compagno.
+async function myActivity(uid) {
+  const [own, mate] = await Promise.all([
+    getDocs(query(collection(db, 'bookings'), where('userId', '==', uid), where('first', '==', true))),
+    getDocs(query(collection(db, 'bookings'), where('soci', 'array-contains', uid)))
+  ]);
+  const pick = s => s.docs.map(d => d.data()).map(b => ({ id: b.gid, courtId: b.courtId, date: b.date, from: b.from, to: b.to, userId: b.userId, soci: b.soci || [], blocked: b.blocked || '' }));
+  return { own: pick(own), mate: pick(mate) };
+}
 
 async function login(email, password) {
   try { await signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw authError(e); }
@@ -406,6 +452,7 @@ window.Cloud = {
   countBookings,
   login,
   register,
+  myCode, codeLogin, googleLogin, completeProfile, myActivity,
   logout: () => signOut(auth),
   resetPassword
 };

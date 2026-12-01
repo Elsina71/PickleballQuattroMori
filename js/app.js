@@ -44,7 +44,7 @@ const App = (() => {
   // Iscrizione a coppie fisse (doppio classico); americana e fantasma sono individuali.
   const isPairs = t => t.disciplina === 'doppio' && !Logic.individualEntry(t);
 
-  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, admMonth: null, admDay: null, admAll: false, authTab: 'login' };
+  const ui = { sel: null, date: todayKey(), tab: {}, rank: { cat: 'generale_m', categoriaId: '' }, counts: {}, admMonth: null, admDay: null, admAll: false, authTab: 'login', act: {}, code: {} };
 
   function userName(id) {
     const u = S().users.find(x => x.id === id);
@@ -349,7 +349,7 @@ const App = (() => {
 
   function slotClick(courtId, t) {
     const d = ui.date, sel = ui.sel;
-    const keep = sel && sel.editId ? { editId: sel.editId, userId: sel.userId, blocked: sel.blocked } : {};
+    const keep = sel && sel.editId ? { editId: sel.editId, userId: sel.userId, blocked: sel.blocked, soci: sel.soci } : (sel && sel.soci ? { soci: sel.soci } : {});
     if (sel && sel.courtId === courtId && sel.date === d) {
       if (t >= sel.from && t < sel.to) {
         // Tocco dentro la selezione: la prenotazione finisce in quello slot (o si annulla se era l'unico).
@@ -360,7 +360,7 @@ const App = (() => {
       const from = t < sel.from ? t : sel.from, to = t < sel.from ? sel.to : addMin(t, 30);
       if (selFree(courtId, d, from, to, sel.editId)) { sel.from = from; sel.to = to; return render(); }
     }
-    ui.sel = Object.assign({ courtId, date: d, from: t, to: addMin(t, 30), editId: null, userId: null, blocked: '' }, keep);
+    ui.sel = Object.assign({ courtId, date: d, from: t, to: addMin(t, 30), editId: null, userId: null, blocked: '', soci: [] }, keep);
     render();
   }
 
@@ -373,11 +373,16 @@ const App = (() => {
         <p class="muted small">${u ? 'Tocca uno slot <strong>verde</strong> per iniziare, poi gli slot successivi dello stesso campo per allungare la prenotazione (a mezz’ore).' : 'Per prenotare devi <a href="#/profilo">accedere o registrarti</a>.'}</p>${legend}`;
     }
     const orig = sel.editId && S().bookings.find(b => b.id === sel.editId);
-    const changed = orig && (orig.courtId !== sel.courtId || orig.date !== sel.date || orig.from !== sel.from || orig.to !== sel.to || (orig.userId || '') !== (sel.userId || '') || (orig.blocked || '') !== (sel.blocked || ''));
+    const changed = orig && (orig.courtId !== sel.courtId || orig.date !== sel.date || orig.from !== sel.from || orig.to !== sel.to || (orig.userId || '') !== (sel.userId || '') || (orig.blocked || '') !== (sel.blocked || '') || (orig.soci || []).join() !== (sel.soci || []).join());
     const canLonger = selFree(sel.courtId, sel.date, sel.from, addMin(sel.to, 30), sel.editId);
     const adminFields = isAdmin() ? `
       <label>Prenotazione per<select name="user" data-change="sel-user"><option value="">${orig ? '—' : 'Me stesso'}</option>${playerOptions(null, sel.userId || (orig ? '' : u.id))}</select></label>
       <label>Oppure blocca con motivo<input name="blocked" value="${esc(sel.blocked || '')}" data-change="sel-blocked" placeholder="Es. manutenzione, lezione"></label>` : '';
+    const owner = isAdmin() ? (sel.blocked ? null : sel.userId || (orig ? orig.userId : u.id)) : u.id;
+    const soci = sel.soci || [];
+    const sociFields = sel.blocked ? '' : `<fieldset class="soci"><legend>Con chi giochi <span class="muted small">(facoltativo, fino a 3 soci)</span></legend>
+      ${[0, 1, 2].map(i => `<select name="socio${i}" data-change="sel-socio" data-i="${i}" aria-label="Compagno ${i + 1}"><option value="">—</option>${playerOptions(x => x.id !== owner && (x.id === soci[i] || !soci.includes(x.id)), soci[i])}</select>`).join('')}
+      <p class="muted small">La partita conta anche per loro (profilo, punti e traguardi).</p></fieldset>`;
     return `<h3>${icon(orig ? 'pencil' : 'calendar-plus')} ${orig ? 'Modifica prenotazione' : 'Riepilogo della prenotazione'}</h3><div class="summary-body"><div>
       ${orig ? `<p class="muted small">Prenotazione di <strong>${esc(orig.blocked ? 'blocco: ' + orig.blocked : userName(orig.userId))}</strong>: ${esc(bookingText(orig))}.
         Tocca gli slot per spostarla o cambiarne la durata.</p>` : ''}
@@ -392,6 +397,7 @@ const App = (() => {
         <button class="btn small" data-action="sel-longer" ${canLonger ? '' : 'disabled'}>+ 30 min</button>
       </div></div><div>
       ${adminFields}
+      ${sociFields}
       <div class="actions">
         ${orig ? `<button class="btn primary" data-action="booking-confirm" ${changed ? '' : 'disabled'}>${icon('check')} Salva modifiche</button>
           <button class="btn danger" data-action="booking-delete" data-id="${orig.id}">${icon('trash')} Cancella</button>`
@@ -584,6 +590,7 @@ const App = (() => {
       if (same >= Number(s.settings.maxGiorno)) return toast(`Hai già ${same} prenotazioni in questo giorno (massimo ${s.settings.maxGiorno}).`, 'err');
     }
     const data = { courtId: sel.courtId, date: sel.date, from: sel.from, to: sel.to, userId: owner, blocked: isAdmin() ? (sel.blocked || '').trim() : '' };
+    data.soci = data.blocked ? [] : [...new Set((sel.soci || []).filter(id => id && id !== owner))].slice(0, 3);
     if (orig) {
       const before = bookingText(orig);
       if (!confirm(`Salvare le modifiche?\nPrima: ${before}\nOra: ${bookingText(data)}`)) return;
@@ -1453,6 +1460,7 @@ const App = (() => {
         <div class="row">
           <label>Numero massimo iscritti (0 = nessun limite)<input type="number" min="0" name="maxIscritti" value="${t ? t.maxIscritti || 0 : 0}"></label>
           <label class="check"><input type="checkbox" name="iscrizioniAperte" ${!t || t.iscrizioniAperte ? 'checked' : ''}> Iscrizioni online aperte</label>
+          <label class="check"><input type="checkbox" name="fitp" ${t && t.fitp ? 'checked' : ''}> Torneo FITP (altrimenti è un torneo sociale)</label>
         </div>
         ${sec(`${icon('file-text')} Regolamento`)}
         <label>Descrizione / regolamento<textarea name="descrizione" rows="${inline ? 5 : 3}">${esc(t ? t.descrizione : '')}</textarea></label>
@@ -1810,7 +1818,7 @@ const App = (() => {
     if (!past) {
       if (!u) act = `<a class="btn primary" href="#/profilo">${icon('login-2')} Accedi per partecipare</a>`;
       else if (!x) act = `<form data-form="mu-join" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
-          <label>Il tuo livello${muLevelSelect('livello', muLastOwnLevel())}</label><button class="btn primary">${icon('hand-stop')} Partecipo</button></form>`;
+          <label>Il tuo livello${muLevelSelect('livello', (me() && me().livello) || muLastOwnLevel())}</label><button class="btn primary">${icon('hand-stop')} Partecipo</button></form>`;
       else act = `<p class="mu-state"><span class="badge ${x.stato === 'si' ? 'done' : x.stato === 'no' ? 'warn' : ''}">${x.stato === 'si' ? icon('check') + ' ' : ''}${MU_STATI[x.stato] || MU_STATI.attesa}</span>
           <span class="small muted">Livello indicato: ${lvName(x.livello)}</span></p>
         ${x.stato === 'attesa' ? `<form data-form="mu-level" class="row mu-join"><input type="hidden" name="id" value="${m.id}">
@@ -1859,6 +1867,7 @@ const App = (() => {
           <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
           <label>Campo<select name="cp_${x.uid}"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}</option>`).join('')}</select></label>
         </div>
+        <label class="check mu-pres"><input type="checkbox" name="pr_${x.uid}" value="1" ${x.presente ? 'checked' : ''}> Presente al meetup (conta per i punti; solo per i confermati)</label>
       </div>`;
     }).join('');
     const courts = m.campi.map(c => {
@@ -1916,11 +1925,131 @@ const App = (() => {
       </form>`);
   }
 
+  // ---------- attività, punti e traguardi del socio ----------
+  // Punti per attività e traguardi li decide l'admin (Admin → Punti e traguardi).
+  const ATTIVITA = [
+    ['prenotazione', 'Partite prenotate (giocate)', 'calendar-check'],
+    ['meetup', 'Presenze ai meetup', 'users-group'],
+    ['sociale', 'Tornei sociali (non FITP)', 'trophy'],
+    ['fitp', 'Tornei FITP', 'medal']
+  ];
+  const puntiCfg = () => Object.assign({ prenotazione: 0, meetup: 0, sociale: 0, fitp: 0 }, S().settings.punti || {});
+  const traguardi = () => (S().settings.traguardi || []).filter(x => x && x.nome && Number(x.punti) >= 0).sort((a, b) => a.punti - b.punti);
+  function loadActivity(uid) {
+    if (ui.act[uid]) return;   // una volta per ogni apertura del profilo
+    ui.act[uid] = Object.assign(ui.act[uid] || {}, { at: Date.now() });
+    window.Cloud.myActivity(uid).then(a => { ui.act[uid] = Object.assign(a, { at: Date.now(), ok: true }); render(); })
+      .catch(e => { ui.act[uid] = { at: Date.now(), err: e.code || e.message }; render(); });
+  }
+  // conteggi delle attività già svolte
+  function activity(uid) {
+    const s = S(), a = ui.act[uid] || {};
+    const done = b => !b.blocked && isPast(b.date, b.to);
+    const seen = new Map();
+    [...(a.own || []), ...(a.mate || [])].filter(done).forEach(b => seen.set(b.id, b));
+    const partite = [...seen.values()].sort((x, y) => (y.date + y.from).localeCompare(x.date + x.from));
+    const meetups = s.meetups.filter(m => (m.iscr || []).some(x => x.uid === uid && x.presente)).sort((x, y) => y.data.localeCompare(x.data));
+    const tours = s.tournaments.filter(t => (t.data || '') <= todayKey() && t.entries.some(e => e.p1 === uid || e.p2 === uid));
+    const n = { prenotazione: partite.length, meetup: meetups.length, sociale: tours.filter(t => !t.fitp).length, fitp: tours.filter(t => t.fitp).length };
+    const p = puntiCfg();
+    const totale = ATTIVITA.reduce((sum, [k]) => sum + n[k] * (Number(p[k]) || 0), 0);
+    return { n, totale, partite, meetups, tours, loaded: !!a.ok, err: a.err };
+  }
+
+  function codeBlock(u) {
+    const c = ui.code[u.id];
+    if (c === undefined) { ui.code[u.id] = null; window.Cloud.myCode(false).then(x => { ui.code[u.id] = x; render(); }).catch(e => { ui.code[u.id] = { err: e.message }; render(); }); }
+    const val = c && typeof c === 'string' ? c : null;
+    return `<section class="card code-card">
+      <h2>${icon('key')} Il mio codice personale</h2>
+      ${val ? `<p class="code-big" aria-label="Codice personale">${val.split('').map(ch => `<span>${esc(ch)}</span>`).join('')}</p>`
+        : c && c.err ? `<p class="muted">${esc(c.err)}</p>` : '<p class="muted">Caricamento…</p>'}
+      <p class="muted small">Usalo per entrare al posto di email o Google: <strong>Accedi → Entra con il codice</strong>. Tienilo per te: chi lo conosce entra con il tuo profilo.</p>
+      <div class="actions"><button class="btn small" data-action="code-new">${icon('refresh')} Cambia codice</button></div>
+    </section>`;
+  }
+
+  function pointsBlock(u) {
+    const A = activity(u.id), p = puntiCfg(), T = traguardi();
+    const cur = T.filter(x => A.totale >= x.punti).slice(-1)[0], next = T.find(x => A.totale < x.punti);
+    const pct = next ? Math.round(100 * (A.totale - (cur ? cur.punti : 0)) / Math.max(1, next.punti - (cur ? cur.punti : 0))) : 100;
+    return `<section class="card points-card">
+      <h2>${icon('stars')} Punti e traguardi</h2>
+      <p class="points-total"><strong>${A.totale}</strong> punti${!A.loaded ? ' <span class="muted small">(partite in caricamento…)</span>' : ''}</p>
+      ${T.length ? `<p>${cur ? `${icon('award')} Traguardo raggiunto: <strong>${esc(cur.nome)}</strong>` : 'Nessun traguardo ancora raggiunto.'}</p>
+        ${next ? `<div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+          <p class="muted small">Prossimo traguardo: <strong>${esc(next.nome)}</strong> a ${next.punti} punti (mancano ${next.punti - A.totale}).</p>` : '<p class="muted small">Hai raggiunto il traguardo più alto!</p>'}` : ''}
+      <table class="standings points-table"><thead><tr><th>Attività</th><th>Volte</th><th>Punti</th></tr></thead><tbody>
+        ${ATTIVITA.map(([k, l, ic]) => `<tr><td>${icon(ic)} ${l}</td><td>${A.n[k]}</td><td>${A.n[k] * (Number(p[k]) || 0)}</td></tr>`).join('')}
+      </tbody></table>
+      ${A.err ? `<p class="muted small">Non riesco a caricare le partite: ${esc(A.err)}</p>` : ''}
+    </section>`;
+  }
+
+  function historyBlock(u) {
+    const A = activity(u.id);
+    const item = b => `<li><strong>${fmtDate(b.date)}</strong> ${b.from}–${b.to} · ${esc(courtName(b.courtId))}${b.userId === u.id ? (b.soci && b.soci.length ? ` · con ${b.soci.map(id => esc(userName(id))).join(', ')}` : '') : ` · prenotata da ${esc(userName(b.userId))}`}</li>`;
+    return `<section class="card">
+      <h2>${icon('history')} Le mie attività</h2>
+      <h3>Partite prenotate o a cui ho partecipato (${A.partite.length})</h3>
+      ${A.partite.length ? `<ul class="plain">${A.partite.slice(0, 10).map(item).join('')}</ul>${A.partite.length > 10 ? `<p class="muted small">e altre ${A.partite.length - 10}.</p>` : ''}` : `<p class="muted small">${A.loaded ? 'Ancora nessuna partita giocata.' : 'Caricamento…'}</p>`}
+      <h3>Meetup a cui ho partecipato (${A.meetups.length})</h3>
+      ${A.meetups.length ? `<ul class="plain">${A.meetups.slice(0, 10).map(m => `<li><strong>${fmtDate(m.data)}</strong> ${m.inizio}–${m.fine} · ${esc(m.titolo || 'Meetup')}</li>`).join('')}</ul>` : '<p class="muted small">Ancora nessuna presenza registrata.</p>'}
+      <h3>Tornei (${A.tours.length})</h3>
+      ${A.tours.length ? `<ul class="plain">${A.tours.map(t => `<li><a href="#/tornei/${t.id}">${esc(t.nome)}</a> <span class="badge ${t.fitp ? 'live' : ''}">${t.fitp ? 'FITP' : 'sociale'}</span> <span class="muted small">${fmtDate(t.data)}</span></li>`).join('')}</ul>` : '<p class="muted small">Ancora nessun torneo giocato.</p>'}
+    </section>`;
+  }
+
+  // primo accesso con Google (o profilo mancante): dati del socio
+  function profileNewView() {
+    const u = window.Cloud.user;
+    return `<div class="auth"><h1>Completa il profilo</h1>
+      <section class="card"><p class="muted">Hai fatto l’accesso come <strong>${esc(u.email || '')}</strong>. Manca solo qualche dato.</p>
+        <form data-form="profile-new">
+          <div class="row"><label>Nome<input name="nome" required autocomplete="given-name" value="${esc((u.displayName || '').split(' ')[0] || '')}"></label>
+            <label>Cognome<input name="cognome" required autocomplete="family-name" value="${esc((u.displayName || '').split(' ').slice(1).join(' '))}"></label></div>
+          <div class="row"><label>Telefono<input type="tel" name="tel" required autocomplete="tel"></label>
+            <label>Sesso<select name="sesso" required><option value="">—</option><option value="M">Uomo</option><option value="F">Donna</option></select></label></div>
+          <label class="check"><input type="checkbox" required> Accetto il trattamento dei dati per la gestione di prenotazioni, tornei e corsi.</label>
+          <p class="form-error" hidden></p>
+          <button class="btn primary big wide">Salva e continua</button>
+        </form>
+        <div class="actions"><button class="btn" data-action="logout">${icon('logout')} Esci</button></div></section></div>`;
+  }
+
+  // codice mostrato subito dopo la registrazione
+  function showNewCode() {
+    window.Cloud.myCode(false).then(c => {
+      ui.code[window.Cloud.user.uid] = c;
+      openDialog(`<h2>${icon('key')} Il tuo codice personale</h2>
+        <p class="code-big">${c.split('').map(ch => `<span>${esc(ch)}</span>`).join('')}</p>
+        <p>D’ora in poi puoi entrare anche solo con questo codice: <strong>Accedi → Entra con il codice</strong>. Lo ritrovi sempre nel tuo profilo.</p>
+        <div class="actions"><button class="btn primary" data-action="close-dialog">Ho capito</button></div>`);
+    }).catch(() => {});
+  }
+
+  function puntiCard() {
+    const p = puntiCfg(), T = traguardi(), rows = T.concat(Array(Math.max(3, 8 - T.length)).fill({ nome: '', punti: '' })).slice(0, 12);
+    return `<section class="card">
+      <h2>${icon('stars')} Punti e traguardi</h2>
+      <p class="muted small">Punti assegnati a ogni socio per ogni attività svolta; i traguardi si raggiungono con i punti. Ognuno vede i suoi nel profilo.</p>
+      <form data-form="punti">
+        <div class="row">${ATTIVITA.map(([k, l]) => `<label>${l}<input type="number" min="0" step="1" name="p_${k}" value="${Number(p[k]) || 0}"></label>`).join('')}</div>
+        <h3>Traguardi</h3>
+        <p class="muted small">Nome del traguardo e punti necessari (le righe vuote si ignorano).</p>
+        ${rows.map((x, i) => `<div class="row"><label>Traguardo<input name="t_nome_${i}" maxlength="40" value="${esc(x.nome || '')}" placeholder="Es. Bronzo"></label>
+          <label>Punti<input type="number" min="0" name="t_punti_${i}" value="${x.nome ? x.punti : ''}"></label></div>`).join('')}
+        <div class="actions"><button class="btn primary">Salva</button></div>
+      </form>
+    </section>`;
+  }
+
   // ---------- profilo e accesso ----------
 
   function viewProfile() {
     const u = me();
     if (!u) return viewAuth();
+    if (u.pending && Store.ready && !scorerNow() && window.Cloud && window.Cloud.user) return profileNewView();
     if (scorerNow()) return `<h1>Account del campo ${esc(scorerNow().campo)}</h1>
       <p class="muted">${esc(window.Cloud.user.email)}</p>
       <section class="card"><p>Con questo account compili gli scoresheet delle gare dei tornei.</p>
@@ -1932,6 +2061,19 @@ const App = (() => {
     return `
       <h1>Ciao ${esc(u.nome)}</h1>
       <p class="muted">${esc(u.email)}${u.role === 'admin' ? ' · <span class="badge live">amministratore</span>' : ''}</p>
+      <div class="grid two">
+        ${codeBlock(u)}
+        <section class="card">
+          <h2>${icon('chart-bar')} Il mio livello</h2>
+          <form data-form="my-level" class="row mu-join">
+            <label>Livello di gioco<select name="livello"><option value="0" ${!u.livello ? 'selected' : ''}>— (non indicato)</option>${Object.entries(Logic.LIVELLI).map(([k, l]) => `<option value="${k}" ${Number(k) === Number(u.livello) ? 'selected' : ''}>${k} · ${l}</option>`).join('')}</select></label>
+            <button class="btn primary">Salva</button>
+          </form>
+          <p class="muted small">Lo indichi tu: serve all’organizzazione per formare gruppi equilibrati (meetup, tornei).</p>
+        </section>
+      </div>
+      ${pointsBlock(u)}
+      ${historyBlock(u)}
       <section class="card">
         <h2>${icon('award')} I miei premi</h2>
         ${premiBlock(u.id, true)}
@@ -1974,6 +2116,8 @@ const App = (() => {
         <h1>${tab === 'login' ? 'Accedi' : 'Crea il tuo account'}</h1>
         <nav class="tabs"><button class="${tab === 'login' ? 'on' : ''}" data-action="auth-tab" data-tab="login">Accedi</button><button class="${tab === 'register' ? 'on' : ''}" data-action="auth-tab" data-tab="register">Registrati</button></nav>
         <section class="card">
+        <button class="btn big wide google-btn" data-action="google-login">${icon('brand-google')} ${tab === 'login' ? 'Entra con Google' : 'Registrati con Google'}</button>
+        <p class="or"><span>oppure</span></p>
         ${tab === 'login' ? `
           <form data-form="login">
             <label>Email<input type="email" name="email" required autocomplete="username"></label>
@@ -1981,6 +2125,13 @@ const App = (() => {
             <p class="form-error" hidden></p>
             <button class="btn primary big wide">Accedi</button>
             <p class="center"><button type="button" class="link" data-action="reset-password">Password dimenticata?</button></p>
+          </form>
+          <p class="or"><span>oppure</span></p>
+          <form data-form="code-login" class="code-login">
+            <label>Entra con il codice personale<input name="codice" required maxlength="4" minlength="4" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ES. K7QM"></label>
+            <p class="form-error" hidden></p>
+            <button class="btn big wide">${icon('key')} Entra con il codice</button>
+            <p class="muted small">Il codice lo ricevi dopo la prima registrazione (con email o Google) e lo trovi sempre nel tuo profilo.</p>
           </form>` : `
           <form data-form="register">
             <div class="row"><label>Nome<input name="nome" required autocomplete="given-name"></label><label>Cognome<input name="cognome" required autocomplete="family-name"></label></div>
@@ -2082,6 +2233,7 @@ const App = (() => {
     return `
       <h1>Amministrazione</h1>
       ${usersCard(users)}
+      ${puntiCard()}
       ${scorersCard()}
       <a class="card adm-link" href="#/prenotazioni">${icon('calendar-search')}<div><strong>Prenotazioni</strong><br>
         <span class="muted small">Calendario con i giorni prenotati, elenco del giorno ed elenco completo di tutte le prenotazioni.</span></div>${icon('chevron-right')}</a>
@@ -2188,7 +2340,8 @@ const App = (() => {
     else if (page === 'referto') html = window.Referto.view(parts);
     else if (page === 'campo') html = viewCampo(parts[1]);
     else html = (VIEWS[page] || viewHome)();
-    if (page === 'profilo' && u0 && !u0.pending && Store.ready) setTimeout(() => loadCount(u0.id), 0);
+    if (page !== 'profilo') ui.act = {};
+    if (page === 'profilo' && u0 && !u0.pending && Store.ready) setTimeout(() => { loadCount(u0.id); loadActivity(u0.id); }, 0);
     if (Store.ready || page === 'profilo') html = verifyNotice() + html;
     $app.innerHTML = html;
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === page));
@@ -2304,7 +2457,7 @@ const App = (() => {
     'booking-open': d => {
       const b = S().bookings.find(x => x.id === d.id);
       if (!b) return;
-      ui.sel = { courtId: b.courtId, date: b.date, from: b.from, to: b.to, editId: b.id, userId: b.userId, blocked: b.blocked || '' };
+      ui.sel = { courtId: b.courtId, date: b.date, from: b.from, to: b.to, editId: b.id, userId: b.userId, blocked: b.blocked || '', soci: (b.soci || []).slice() };
       ui.date = b.date;
       if (!location.hash.startsWith('#/prenota')) location.hash = '#/prenota'; else render();
       setTimeout(() => { const el = document.querySelector('.book-summary'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
@@ -2476,6 +2629,13 @@ const App = (() => {
       try { await Promise.all(ids.map(playedBookings)); render(); toast('Prenotazioni aggiornate.', 'ok'); } catch (e) { cloudError(e); }
     },
 
+    'google-login': async () => {
+      try { await window.Cloud.googleLogin(); toast('Accesso effettuato.', 'ok'); render(); } catch (e) { toast(e.message, 'err'); }
+    },
+    'code-new': async () => {
+      if (!confirm('Creare un nuovo codice? Quello vecchio non funzionerà più.')) return;
+      try { const c = await window.Cloud.myCode(true); ui.code[me().id] = c; render(); toast(`Nuovo codice: ${c}`, 'ok'); } catch (e) { toast(e.message, 'err'); }
+    },
     'mu-new': () => meetupForm(null),
     'mu-edit': d => meetupForm(S().meetups.find(m => m.id === d.id)),
     'mu-delete': d => {
@@ -2627,6 +2787,7 @@ const App = (() => {
     },
     'sel-user': el => { if (ui.sel) { ui.sel.userId = el.value || null; if (el.value) ui.sel.blocked = ''; render(); } },
     'sel-blocked': el => { if (ui.sel) { ui.sel.blocked = el.value.trim(); render(); } },
+    'sel-socio': el => { if (ui.sel) { const s2 = (ui.sel.soci || []).slice(); s2[Number(el.dataset.i)] = el.value || ''; ui.sel.soci = s2.filter(Boolean); render(); } },
     'user-role': el => { const u = S().users.find(x => x.id === el.dataset.id); u.role = el.value; save(); },
     import: el => {
       const file = el.files[0];
@@ -2671,7 +2832,35 @@ const App = (() => {
         await Store.register(Object.assign({}, v, { tema: Temi.saved() || '' }));
         toast('Account creato! Controlla la posta per confermare l’email.', 'ok');
         render();
+        showNewCode();
       } catch (e) { formError(f, e.message); }
+    },
+    'code-login': async (v, f) => {
+      const c = String(v.codice || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (c.length !== 4) return formError(f, 'Il codice ha 4 caratteri (lettere e numeri).');
+      try { await window.Cloud.codeLogin(c); toast('Accesso effettuato.', 'ok'); render(); } catch (e) { formError(f, e.message); }
+    },
+    'profile-new': async (v, f) => {
+      try { await window.Cloud.completeProfile(v); toast('Profilo salvato. Benvenuto!', 'ok'); showNewCode(); } catch (e) { formError(f, e.message); }
+    },
+    'my-level': v => {
+      const u = me(), n = Number(v.livello);
+      if (!u || u.pending || !(n >= 0 && n <= 5)) return;
+      u.livello = n;
+      save();
+      toast('Livello salvato.', 'ok');
+    },
+    punti: v => {
+      const s = S();
+      s.settings.punti = Object.fromEntries(ATTIVITA.map(([k]) => [k, Math.max(0, Math.round(Number(v['p_' + k]) || 0))]));
+      const t = [];
+      for (let i = 0; i < 12; i++) {
+        const nome = String(v['t_nome_' + i] || '').trim().slice(0, 40), pt = Number(v['t_punti_' + i]);
+        if (nome && v['t_punti_' + i] !== '' && pt >= 0) t.push({ nome, punti: Math.round(pt) });
+      }
+      s.settings.traguardi = t.sort((a, b) => a.punti - b.punti);
+      save();
+      toast('Punti e traguardi salvati.', 'ok');
     },
     profile: v => {
       Object.assign(me(), { nome: v.nome.trim(), cognome: v.cognome.trim(), tel: v.tel.trim(), sesso: v.sesso });
@@ -2720,7 +2909,7 @@ const App = (() => {
         coefficiente: v.coefficiente === '' ? 1 : Number(v.coefficiente),
         disciplina: t && t.seeds ? t.disciplina : Logic.isIndividual(formato) || formato === 'americana_tempo' ? 'doppio' : v.disciplina,
         genere: t && t.seeds ? t.genere : v.genere, formato, maxIscritti: Number(v.maxIscritti) || 0,
-        iscrizioniAperte: f.elements.iscrizioniAperte.checked, descrizione: v.descrizione.trim()
+        iscrizioniAperte: f.elements.iscrizioniAperte.checked, descrizione: v.descrizione.trim(), fitp: !!(f.elements.fitp && f.elements.fitp.checked)
       };
       if (t) {
         if (t.seeds && t.formato === 'gironi_ko' && config.qualify !== t.config.qualify && t.bracket) Logic.resetBracket(t);
@@ -2883,6 +3072,7 @@ const App = (() => {
         if (lv >= 1 && lv <= 5) x.livelloAdmin = lv;
         const cp = v['cp_' + x.uid] || '';
         if (st === 'si' && m.campi.includes(cp)) x.campo = cp; else delete x.campo;
+        if (st === 'si' && v['pr_' + x.uid]) x.presente = true; else delete x.presente;
       });
       m.gruppi = Object.fromEntries(m.campi.map(c => [c, String(v['gr_' + c] || '').trim().slice(0, 60)]).filter(([, g]) => g));
       save();
@@ -2941,8 +3131,8 @@ const App = (() => {
   };
 
   // Azioni consentite senza essere amministratori.
-  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave']);
-  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level']);
+  const PUBLIC = new Set(['am-sort', 'tour-pdf', 'pick-date', 'timer-sound', 'timer-full', 'rank-cat', 'close-dialog', 'theme', 'set-theme', 'logout', 'reset-password', 'verify-resend', 'verify-check', 'auth-tab', 'day', 'band', 'slot', 'sel-clear', 'sel-shorter', 'sel-longer', 'booking-open', 'booking-confirm', 'booking-delete', 'notice-dismiss', 'tour-tab', 'tour-join', 'tour-leave', 'player', 'course-join', 'course-leave', 'mu-leave', 'google-login', 'code-new', 'sel-socio']);
+  const PUBLIC_FORMS = new Set(['login', 'register', 'profile', 'entry', 'mu-join', 'mu-level', 'code-login', 'profile-new', 'my-level']);
   Object.assign(actions, window.Referto.actions);
   Object.assign(forms, window.Referto.forms);
   Object.keys(window.Referto.actions).forEach(a => PUBLIC.add(a));
