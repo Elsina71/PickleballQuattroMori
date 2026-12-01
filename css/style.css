@@ -848,3 +848,8 @@ table.hours select { min-width: 5.6em; }
 .mu-join > label { margin: 0; }
 .mu-join select, .mu-join .btn { height: 46px; min-height: 46px; box-sizing: border-box; }
 .mu-join .btn { flex: 0 0 auto; align-self: flex-end; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Tabella dei punti nel profilo: il nome dell'attività va a capo, così non esce dalla scheda */
+.points-table td:first-child, .points-table th:first-child { white-space: normal; }
+.points-table td, .points-table th { padding-left: 8px; padding-right: 8px; }
+
