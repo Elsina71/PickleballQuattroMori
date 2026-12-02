@@ -81,11 +81,15 @@ icona del browser, icona per la schermata Home del telefono (`manifest.webmanife
   oppure con **due pulsanti Flic**, uno per squadra. 1 pressione = la squadra vince l'azione (punto o cambio palla; a inizio game
   fa partire il game con quella squadra al servizio), 2 pressioni rapide = annulla l'ultima azione (ripetendo se ne annullano di più),
   pressione lunga = azzera la partita (si conferma con una seconda pressione lunga entro 5 secondi; subito dopo 2 pressioni la ripristinano).
-  Collegamento: su telefono, tablet e PC il Flic si abbina come **tastiera Bluetooth** e nello scoresheet si usa *Pulsanti Flic e voce →
-  Abbina i pulsanti*; su PC anche con il programma ufficiale Flic e il ponte `flic-ponte/ponte_flic.py` (istruzioni in `flic-ponte/LEGGIMI.md`).
+  Collegamento: i Flic sono abbinati all'**app Flic** di un telefono vicino al campo (il «ponte»); a ogni gesto l'app Flic chiama via
+  internet un indirizzo (azione *Internet Request*, POST, corpo vuoto). **Canali del circolo**: c'è un codice segreto e fisso del circolo
+  (`flicClub/config`, creato una volta dall'admin, non modificabile) e 4 canali; ogni coppia di pulsanti si imposta una volta con i 6
+  indirizzi del suo canale e ogni scoresheet sceglie quale canale ascoltare (*Pulsanti Flic e voce*). Si possono aprire più scoresheet
+  insieme, anche sullo stesso apparecchio, ognuno sul suo canale; un canale già ascoltato da un altro scoresheet risulta «in uso»
+  (`flicUso`). Non c'è più il collegamento come tastiera Bluetooth.
   **Lettura vocale** dopo ogni azione: punti di chi serve, punti di chi riceve, battitore (1 o 2, nel doppio classico) e lato del servizio,
   es. "9-7-2 sinistra"; avvisa anche cambio campo, fine game e fine partita. **Tabellone** a schermo intero; lo schermo resta acceso.
-  Per le prove senza pulsanti: simulatore sullo schermo, tasti `1` e `2` della tastiera, `python ponte_flic.py --simula`.
+  Per le prove senza pulsanti: simulatore sullo schermo.
 - **Partita amichevole** (Tornei → Partita amichevole, o dal profilo): soci scelti dall'elenco (o ospiti scritti a mano); con l'accesso
   e l'email confermata si salva nel database (raccolta `amichevoli`) e compare in *Le mie partite amichevoli* nel profilo di chi ha giocato.
   Non assegna punti di classifica.
@@ -112,8 +116,8 @@ js/demo.js        dati di esempio
 js/app.js         interfaccia
 js/score.js       motore dello scoresheet (chiamata e lato del servizio)
 js/referto.js     scoresheet: tornei, partite amichevoli, pulsanti Flic, voce, tabellone
-js/flic.js        pulsanti Flic: gesti (click, doppio, lunga) da tastiera Bluetooth, ponte sul PC o simulatore
+js/flic.js        pulsanti Flic: canali del circolo (app Flic → database) e simulatore; stesso file in Tribe e Beach+ Arena
 js/voce.js        lettura vocale del punteggio
-flic-ponte/       ponte Python tra il programma Flic per PC e lo scoresheet (non pubblicato)
+flic-ponte/       vecchio ponte Python per PC (non più usato dallo scoresheet)
 tests/            test: node --test tests/*.test.js (non pubblicati)
 ```
