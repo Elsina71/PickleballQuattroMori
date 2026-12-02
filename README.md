@@ -6,11 +6,14 @@ prenotazione dei campi, tornei, classifiche, corsi e lezioni. Interfaccia in ita
 Dati online su **Firebase** (progetto `pickleball-quattromori`): database Firestore condiviso in tempo reale,
 accesso con Firebase Authentication (email + password, con **conferma dell'email**), pubblicazione su Firebase Hosting.
 
-App online: https://pickleball-quattromori.web.app
+App online: https://www.pickleballquattromori.it (anche https://pickleball-quattromori.web.app)
+
+Pubblicazione automatica: a ogni modifica sul ramo `main` il workflow `.github/workflows/pubblica.yml` pubblica sito, regole
+del database e, quando cambiano, i programmi sul server (serve il segreto `FIREBASE_SA_PICKLEBALL` del repository).
 
 ## Pubblicazione
 
-Dalla cartella `pickleball-manager`, con Firebase CLI e l'account del progetto:
+Dalla cartella principale del repository, con Firebase CLI e l'account del progetto:
 
 ```
 firebase deploy --only hosting,firestore:rules
