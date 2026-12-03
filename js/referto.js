@@ -303,8 +303,8 @@
     const after = Score.replay(r.cfg, r.ev);
     let txt = window.Voce.announce(before, after, r.nomi, kind);
     const last = r.ev[r.ev.length - 1] || '';
-    if (kind === 'timeout') txt = T("Timeout {0}.", [window.Voce.teamText(r.nomi[last[1]])]);
-    else if (kind !== 'undo' && last === 'C') txt = T("Campo cambiato.") + ' ' + window.Voce.callText(after.cur) + '.';
+    if (kind === 'timeout') txt = window.Voce.frase('timeout', window.Voce.teamText(r.nomi[last[1]]));
+    else if (kind !== 'undo' && last === 'C') txt = window.Voce.frase('ccDone') + ' ' + window.Voce.callText(after.cur) + '.';
     window.Voce.say(txt);
   }
   function undo() {
@@ -313,7 +313,7 @@
     if (!r.ev.length && ui.undoReset && ui.undoReset.r === r) {
       r.ev = ui.undoReset.ev; ui.undoReset = null;
       persist(); H.render();
-      if (window.Voce) window.Voce.say(T("Partita ripristinata.") + ' ' + window.Voce.callText(Score.replay(r.cfg, r.ev).cur));
+      if (window.Voce) window.Voce.say(window.Voce.frase('restored') + ' ' + window.Voce.callText(Score.replay(r.cfg, r.ev).cur));
       return;
     }
     if (!r.ev.length) return;
@@ -331,7 +331,7 @@
     clearTimeout(ui.resetTimer);
     ui.resetTimer = setTimeout(() => { ui.reset = null; H.render(); }, 5000);
     H.render();
-    if (window.Voce) window.Voce.say(T("Azzerare la partita? Tieni premuto di nuovo per confermare."));
+    if (window.Voce) window.Voce.say(window.Voce.frase('askReset'));
   }
   function doReset() {
     const r = cur();
@@ -341,7 +341,7 @@
     r.ev = [];
     if (!r.libero && r.stato === 'finito') r.stato = 'live';
     persist(true); H.render();
-    if (window.Voce) window.Voce.say(T("Partita azzerata."));
+    if (window.Voce) window.Voce.say(window.Voce.frase('reset'));
     H.toast(T("Partita azzerata: due pressioni rapide (o Annulla) la ripristinano."), 'ok');
   }
   // gesti dei pulsanti Flic (squadra 0/1)
@@ -396,10 +396,13 @@
     const P = V.pref, vs = V.voices(), k = V.setup();
     const st = V.STILI.find(x => x.id === P.stile) || V.STILI[1];
     const gl = g => (g === 'F' ? T("donna") : g === 'M' ? T("uomo") : T("?"));
-    const note = !vs.length ? T("Il dispositivo non ha voci italiane installate: si usa la voce predefinita.")
-      : !k.sameGender && !P.voce ? (st.g === 'M' ? T("Su questo dispositivo non c’è una voce italiana maschile: la simulo abbassando il tono.") : T("Su questo dispositivo non c’è una voce italiana femminile: la simulo alzando il tono."))
+    const LN = { it: 'italiana', en: 'inglese', el: 'greca' }[V.lingua] || 'italiana';
+    const note = !vs.length ? `Il dispositivo non ha voci in lingua ${LN} installate: si usa la voce predefinita.`
+      : !k.sameGender && !P.voce ? (st.g === 'M' ? `Su questo dispositivo non c’è una voce ${LN} maschile: la simulo abbassando il tono.` : `Su questo dispositivo non c’è una voce ${LN} femminile: la simulo alzando il tono.`)
       : '';
     return `<div class="row voce-row">
+        <label>Lingua della chiamata<select data-voce="lingua">${Object.entries(V.LINGUE).map(([c, x]) => `<option value="${c}" ${c === V.lingua ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label></div>
+      <div class="row voce-row">
         <label>${T("Stile della voce")}<select data-voce="stile">${V.STILI.map(x => `<option value="${x.id}" ${x.id === st.id ? 'selected' : ''}>${T(x.label)}</option>`).join('')}</select></label>
         <label>${T("Voce del dispositivo")}<select data-voce="voce"><option value="">${T("Automatica (secondo lo stile)")}</option>${vs.map(x => `<option value="${H.esc(x.uri)}" ${x.uri === P.voce ? 'selected' : ''}>${H.esc(x.name)} (${gl(x.g)})</option>`).join('')}</select></label></div>
       <div class="row voce-row">
@@ -414,7 +417,7 @@
     const k = el.dataset.voce;
     window.Voce.setPref(k, el.type === 'range' ? Number(el.value) : el.value);
     if (k === 'stile') window.Voce.setPref('voce', '');
-    window.Voce.say(T("nove, sette, due, sinistra."), true);
+    window.Voce.say(window.Voce.frase('sample'), true);
     if (H) H.render();
   });
 
@@ -529,8 +532,8 @@
     'ref-reset-ok': () => doReset(),
     'ref-reset-no': () => { ui.reset = null; clearTimeout(ui.resetTimer); H.render(); },
     'ref-say': () => { const r = cur(); if (!r || !r.cfg || !window.Voce) return; const st = Score.replay(r.cfg, r.ev); window.Voce.say(st.phase === 'play' ? window.Voce.callText(st.cur) : window.Voce.announce(null, st, r.nomi), true); },
-    'ref-voce-prova': () => window.Voce.say(T("nove, sette, due, sinistra."), true),
-    'ref-voce': () => { window.Voce.setOn(!window.Voce.on); if (window.Voce.on) window.Voce.say(T("Voce attiva.")); H.render(); },
+    'ref-voce-prova': () => window.Voce.say(window.Voce.frase('sample'), true),
+    'ref-voce': () => { window.Voce.setOn(!window.Voce.on); if (window.Voce.on) window.Voce.say(window.Voce.frase('on')); H.render(); },
     'ref-big': () => { setBig(!ui.big); H.render(); },
     'ref-flic-panel': () => { ui.flicOpen = !ui.flicOpen; H.render(); },
     'ref-flic-swap': () => window.Flic.set('swap', !window.Flic.cfg.swap),
