@@ -655,7 +655,9 @@ const App = (() => {
     const list = S().tournaments.slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
     const open = list.filter(t => !t.closed), done = list.filter(t => t.closed).reverse();
     return `
-      ${sectionHead('<span class="h1">Tornei</span>', `<span class="actions"><a class="btn" href="#/referto/libero">${icon('clipboard-text')} Partita amichevole</a>${canTours() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : ''}</span>`)}
+      ${sectionHead('<span class="h1">Tornei</span>', canTours() ? `<button class="btn primary" data-action="tour-new">${icon('plus')} Nuovo torneo</button>` : '')}
+      <a class="card adm-link ref-prova" href="#/referto/libero">${icon('clipboard-text')}<div><strong>Referto elettronico di prova</strong>
+        <br><span class="muted small">Per una partita amichevole o per provare il referto: punteggio toccando lo schermo o con i pulsanti Flic, voce e tabellone. Non conta per le classifiche.</span></div>${icon('chevron-right')}</a>
       <section>${sectionHead('In corso e in programma')}
         ${open.length ? `<div class="grid">${open.map(tourCard).join('')}</div>` : empty('Nessun torneo in programma.', 'trophy')}</section>
       <section>${sectionHead('Conclusi')}
