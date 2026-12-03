@@ -591,13 +591,20 @@ async function flicUsoStop(n, sid) {
   if (s.exists() && s.data().sid === sid) await deleteDoc(r);
 }
 
+// Canale 4 privato: lo vede solo l'account del titolare (le regole del database permettono solo a lui di leggere flicClub/privato)
+function flicPrivatoOk() {
+  if (!user) return Promise.resolve(false);
+  return getDoc(doc(db, 'flicClub', 'privato')).then(() => true, e => (e && e.code === 'permission-denied' ? false : Promise.reject(e)));
+}
+
 async function resetPassword(email) {
   try { await sendPasswordResetEmail(auth, email.trim()); } catch (e) { throw authError(e); }
 }
 
 window.Cloud = {
   projectId: firebaseConfig.projectId,
-  watchFlic, watchFlicClub, setFlicClub, watchFlicUso, flicUsoPing, flicUsoStop,
+  watchFlic, watchFlicClub, setFlicClub, watchFlicUso, flicUsoPing, flicUsoStop, flicPrivatoOk,
+  myUid: () => (user ? user.uid : ''),
   get user() { return user; },
   get isAdmin() { return isAdmin; },
   get isTourAdmin() { return isTourAdmin; },
