@@ -171,6 +171,7 @@
     const reset = edit && ui.reset && ui.reset.until > Date.now() ? `<div class="notice warn-box sb-banner sb-reset">${H.icon('alert-triangle')} <span><strong>${T("Azzerare la partita?")}</strong> ${T("Tieni premuto di nuovo il pulsante entro 5 secondi, oppure conferma qui.")}</span>
       <button class="btn small danger" data-action="ref-reset-ok">${T("Azzera")}</button><button class="btn small" data-action="ref-reset-no">${T("No")}</button></div>` : '';
     const sim = edit && window.Flic && window.Flic.cfg.sim && st.phase !== 'end' ? simButtons(r) : '';
+    if (ui.big && window.Tabellone && st.cur) return showBoard(r, st);
     return `<div class="sb-page ${ui.big ? 'sb-big' : ''}">${ui.big ? '' : head}${reset}${sim}${body}${history(r, st)}${tools(r, st, edit)}${edit && !ui.big ? flicPanel(r) : ''}</div>`;
   }
 
@@ -249,6 +250,27 @@
       <div class="sb-call"><span class="muted small">${T("Chiamata")}</span> <strong>${G.call}</strong> <strong class="sb-side">${G.side === 'destra' ? T("destra") : T("sinistra")}</strong> <span class="muted small">${T("Game {0}", [G.n + 1])}</span>
         <button class="btn small ghost" data-action="ref-say" title="${T("Leggi il punteggio")}" aria-label="${T("Leggi il punteggio")}">${H.icon('volume')}</button></div>
       <div class="sb-court">${order.map(half).join('')}</div>`;
+  }
+
+  // tabellone a tutto schermo (modulo condiviso js/tabellone.js): solo il punteggio, grande, con chi serve
+  function showBoard(r, st) {
+    const G = st.cur, playing = st.phase === 'play';
+    const team = i => ({ name: teamLabel(r, i), color: r.colori ? r.colori[i] : ['#1e5bd8', '#e53935'][i], score: G.score[i], sets: st.wins[i] });
+    // chi serve: nel doppio il numero del battitore (1 o 2), nel singolo e nel rally scoring niente numero
+    const serve = playing ? { team: G.serve, num: r.cfg.doppio && G.sn ? G.sn : null, name: r.cfg.doppio ? r.nomi[G.serve][G.server] : r.nomi[G.serve][0],
+      side: G.side === 'destra' ? T("destra") : T("sinistra") } : { team: null };
+    const last = st.games[st.games.length - 1];
+    const banner = st.phase === 'end' ? { kind: 'ok', text: `${T("Partita finita")}: ${T("vince {0}", [teamLabel(r, st.winner)])}` }
+      : st.phase === 'gameover' && last ? { kind: 'ok', text: T("Game {0} a {1}: {2}", [last.n + 1, teamLabel(r, last.winner), last.score[last.winner] + '-' + last.score[1 - last.winner]]) }
+      : G.needCC ? { kind: 'warn', text: T("Cambio campo!") }
+      : ui.to && ui.to.id === (r.id || 'libero') ? { kind: 'info', html: `${H.esc(T("Timeout {0}", [teamLabel(r, ui.to.t)]))} <b data-to-left>${toLeft()}</b>` } : null;
+    return window.Tabellone.html({
+      teams: [team(0), team(1)], serve, setsMax: r.cfg.giochi > 1 ? Score.needWins(r.cfg) : 0,
+      info: `${T("Game {0}", [G.n + 1])} · ${T("ai {0}", [r.cfg.punti[G.n] || r.cfg.punti[0]])}`,
+      labels: { serve: T("SERVE"), recv: T("RICEVE") }, banner, label: T("Tabellone"),
+      exit: { attr: 'data-action="ref-big"', label: T("Esci dal tabellone") },
+      hint: window.Tabellone.needsHome() ? T("Per il tutto schermo su iPhone: Condividi → Aggiungi alla schermata Home") : ''
+    });
   }
 
   function endBanner(r, st) {
@@ -376,12 +398,9 @@
   function setBig(on) {
     ui.big = on;
     document.body.classList.toggle('sb-fullscreen', on);
-    try {
-      if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-      if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    } catch (e) { /* schermo intero non disponibile */ }
+    if (window.Tabellone) window.Tabellone.full(on);
   }
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && ui.big) { ui.big = false; document.body.classList.remove('sb-fullscreen'); H && H.render(); } });
+  if (window.Tabellone) window.Tabellone.onExit(() => { if (ui.big) { ui.big = false; document.body.classList.remove('sb-fullscreen'); H && H.render(); } });
 
   // due pulsanti sullo schermo che si comportano come i Flic (prove senza pulsanti)
   function simButtons(r) {
