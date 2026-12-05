@@ -69,8 +69,11 @@ const App = (() => {
     el.className = 'toast' + (kind ? ' ' + kind : '');
     el.textContent = msg;
     document.body.appendChild(el);
-    setTimeout(() => el.classList.add('out'), 2600);
-    setTimeout(() => el.remove(), 3100);
+    // resta visibile in base alla lunghezza del testo (i messaggi lunghi si leggono con calma); un tocco lo chiude
+    const ms = Math.min(15000, Math.max(3500, String(msg).length * 70));
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 500); };
+    el.addEventListener('click', close);
+    setTimeout(close, ms);
   }
 
   function save() { Store.save(); render(); }
