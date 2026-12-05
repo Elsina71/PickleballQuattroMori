@@ -335,7 +335,7 @@ const App = (() => {
       ${icon('bell-ringing')}<div><strong>${n.to === 'admins' ? 'Avviso per gli amministratori' : 'Avviso'}</strong><p>${esc(n.text)}</p>
       <span class="muted small">${new Date(n.at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
       <div class="alert-actions">${n.link && /^#\//.test(n.link) ? `<a class="btn small primary" href="${esc(n.link)}" data-action="notice-open" data-id="${n.id}">Apri</a>` : ''}
-      <button class="btn small" data-action="notice-dismiss" data-id="${n.id}">OK, letto</button></div></div>`).join('')}</section>`;
+      <button class="btn small" data-action="notice-dismiss" data-id="${n.id}">${icon('check')} Ho letto</button></div></div>`).join('')}</section>`;
   }
 
   // Selezione in corso: { courtId, date, from, to, editId, userId, blocked }. editId = prenotazione che si sta modificando.
@@ -1807,6 +1807,11 @@ const App = (() => {
     return `Complimenti! Sei stato confermato per il Meet Up il giorno ${fmtDate(m.data, true)} alle ore ${m.inizio}`
       + `${x.campo ? ` nel campo ${courtName(x.campo)}` : ''}${addr ? ` in ${addr}` : ''}. Clicca per confermare che ci sarai.`;
   }
+  // avvisi della candidatura: inviata, non ammessa, in attesa
+  const muCampiText = m => m.campi.map(c => courtName(c)).join(', ');
+  const muSentText = m => `Hai presentato la tua candidatura per giocare al meetup del ${fmtDate(m.data, true)}, dalle ${m.inizio} alle ${m.fine}, ${m.campi.length > 1 ? 'campi' : 'campo'} ${muCampiText(m)}. Riceverai un avviso quando l’organizzazione avrà deciso.`;
+  const muNoText = m => `Purtroppo non è stato possibile creare partite per la tua partecipazione al meetup del ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
+  const muWaitText = m => `Stiamo cercando altri giocatori per permetterti di partecipare a questo meetup: ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
   const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
   const muWhen = m => `${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}`;
   const muMine = m => { const u = me(); return u ? (m.iscr || []).find(x => x.uid === u.id) : null; };
@@ -1894,12 +1899,12 @@ const App = (() => {
     const rows = list.map(x => {
       const lv = x.livelloAdmin || muLastAdminLevel(x.uid, m.id) || x.livello;
       const altri = S().meetups.filter(o => o.id !== m.id && o.data >= todayKey()).sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
-      return `<div class="mu-row mu-${x.stato || 'attesa'}">
+      return `<div class="mu-row mu-${x.stato || 'attesa'}" data-row="${x.uid}">
         <p class="mu-who"><strong>${esc(userName(x.uid))}</strong> <span class="muted small">livello indicato: ${lvName(x.livello)}</span>
           ${x.stato === 'si' ? (x.ok ? ` <span class="badge done mu-ok">${icon('circle-check')} CONFERMATO dal giocatore</span>` : ' <span class="badge">in attesa della sua conferma</span>') : ''}
           <button type="button" class="btn small danger mu-kick" data-action="mu-kick" data-id="${m.id}" data-user="${x.uid}">${icon('trash')} Rimuovi</button></p>
         <div class="mu-fields">
-          <label>Presenza<select name="st_${x.uid}" data-change="mu-redraw">${[['attesa', 'In attesa'], ['si', 'Confermato'], ['no', 'Non confermato']].map(([k, l]) => `<option value="${k}" ${(x.stato || 'attesa') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <div class="mu-stato" role="radiogroup" aria-label="Candidatura">${[['si', 'Conferma', 'check'], ['no', 'Non ammesso', 'x'], ['attesa', 'In attesa', 'hourglass']].map(([k, l, ic]) => `<label class="mu-st mu-st-${k}"><input type="radio" name="st_${x.uid}" value="${k}" data-change="mu-redraw" ${(x.stato || 'attesa') === k ? 'checked' : ''}><span>${icon(ic)} ${l}</span></label>`).join('')}</div>
           <label>Livello${muLevelSelect('lv_' + x.uid, lv)}</label>
           <label>Campo<select name="cp_${x.uid}" data-change="mu-redraw"><option value="">—</option>${m.campi.map(c => `<option value="${c}" ${x.campo === c ? 'selected' : ''}>${esc(courtName(c))}${muClosed(m, c) ? ' (chiuso)' : ''}</option>`).join('')}</select></label>
         </div>
@@ -1931,7 +1936,7 @@ const App = (() => {
           ${list.length ? `<div class="mu-list">${rows}</div>`
             : '<p class="muted">Ancora nessun iscritto.</p>'}
         </section>
-        <p class="muted small">Il campo vale solo per chi è confermato. Chi viene confermato riceve l’avviso «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
+        <p class="muted small">Il campo vale solo per chi è confermato. Con «Salva» ogni giocatore riceve in home l’avviso del suo stato: «Conferma» → «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; «Non ammesso» → «Purtroppo non è stato possibile creare partite…»; rimesso «In attesa» → «Stiamo cercando altri giocatori…»; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
         <p class="form-error" hidden></p>
         <div class="actions"><button class="btn primary big">${icon('device-floppy')} Salva</button></div>
       </form>`;
@@ -1944,6 +1949,7 @@ const App = (() => {
     const m = f && S().meetups.find(x => x.id === f.elements.id.value);
     if (!m) return;
     const val = n => (f.elements[n] ? f.elements[n].value : '');
+    f.querySelectorAll('[data-row]').forEach(r => { const st = val('st_' + r.dataset.row) || 'attesa'; r.classList.remove('mu-si', 'mu-no', 'mu-attesa'); r.classList.add('mu-' + st); });
     f.querySelectorAll('.mu-court-list').forEach(box => {
       const c = box.dataset.court;
       const who = (m.iscr || []).filter(x => {
@@ -3624,7 +3630,8 @@ const App = (() => {
       m.iscr.push({ mid: m.id, uid: u.id, livello, stato: 'attesa', at: Date.now() });
       save();
       if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} si è iscritto al meetup del ${muWhen(m)} (livello ${lvName(livello)}).`);
-      toast('Iscrizione inviata: l’organizzazione ti confermerà la presenza.', 'ok');
+      window.Cloud.notify(u.id, muSentText(m), '#/meetup');
+      toast('Candidatura inviata: riceverai un avviso quando l’organizzazione avrà deciso.', 'ok');
     },
     'mu-level': v => {
       const m = S().meetups.find(x => x.id === v.id), x = m && muMine(m);
@@ -3661,7 +3668,8 @@ const App = (() => {
         if (st === 'si' && (prima.stato !== 'si' || prima.campo !== (x.campo || ''))) {
           if (prima.stato === 'si') { delete x.ok; delete x.okAt; }
           avvisi.push([x.uid, muConfText(m, x)]);
-        } else if (st === 'no' && prima.stato !== 'no') avvisi.push([x.uid, `Per il meetup del ${muWhen(m)} la tua presenza non è stata confermata.`]);
+        } else if (st === 'no' && prima.stato !== 'no') avvisi.push([x.uid, muNoText(m)]);
+        else if (st === 'attesa' && prima.stato !== 'attesa') avvisi.push([x.uid, muWaitText(m)]);
       });
       m.gruppi = Object.fromEntries(m.campi.map(c => [c, String(v['gr_' + c] || '').trim().slice(0, 60)]).filter(([, g]) => g));
       m.chiusi = m.campi.filter(c => v['ch_' + c]);

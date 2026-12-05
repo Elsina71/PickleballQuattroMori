@@ -902,3 +902,15 @@ table.hours select { min-width: 5.6em; }
 .flic-link { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 8px; align-items: center; padding: 4px 0; }
 .flic-link code { word-break: break-all; font-size: .72rem; line-height: 1.3; background: var(--surface-2, rgba(0,0,0,.05)); padding: 4px 6px; border-radius: 6px; }
 @media (max-width: 520px) { .flic-link { grid-template-columns: 1fr auto; } .flic-link > span { grid-column: 1 / -1; font-weight: 600; } }
+
+/* meetup: stato della candidatura con tre pulsanti (Conferma · Non ammesso · In attesa) */
+.mu-stato { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+.mu-st { flex: 1 1 0; min-width: 96px; margin: 0; cursor: pointer; }
+.mu-st input { position: absolute; opacity: 0; pointer-events: none; }
+.mu-st span { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; padding: 6px 10px; border-radius: 10px;
+  border: 2px solid var(--border); background: var(--card, #fff); font-weight: 700; font-size: .92rem; text-align: center; }
+.mu-st input:focus-visible + span { outline: 3px solid var(--accent, #2b8a3e); outline-offset: 2px; }
+.mu-st-si input:checked + span { background: #2b8a3e; border-color: #2b8a3e; color: #fff; }
+.mu-st-no input:checked + span { background: #c92a2a; border-color: #c92a2a; color: #fff; }
+.mu-st-attesa input:checked + span { background: #f0a500; border-color: #f0a500; color: #1b1b1b; }
+.mu-row.mu-attesa { border-left-color: #f0a500; }
