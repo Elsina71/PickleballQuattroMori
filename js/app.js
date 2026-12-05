@@ -1809,7 +1809,7 @@ const App = (() => {
   }
   // avvisi della candidatura: inviata, non ammessa, in attesa
   const muCampiText = m => m.campi.map(c => courtName(c)).join(', ');
-  const muSentText = m => `Hai presentato la tua candidatura per giocare al meetup del ${fmtDate(m.data, true)}, dalle ${m.inizio} alle ${m.fine}, ${m.campi.length > 1 ? 'campi' : 'campo'} ${muCampiText(m)}. Riceverai un avviso se sarà stato possibile completare una partita per te.`;
+  const muSentText = m => `Hai presentato la tua candidatura per giocare al meetup del ${fmtDate(m.data, true)}, dalle ${m.inizio} alle ${m.fine}, ${m.campi.length > 1 ? 'campi' : 'campo'} ${muCampiText(m)}. Riceverai un avviso non appena l’organizzazione avrà raccolto abbastanza adesioni per costruire una partita per te.`;
   const muNoText = m => `Mi spiace, ma non è stato possibile costruire delle partite per permetterti di partecipare a questo meet up: ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
   const muWaitText = m => `Stiamo cercando altri giocatori per permetterti di partecipare a questo meetup: ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
   const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
@@ -3631,7 +3631,7 @@ const App = (() => {
       save();
       if (!isAdmin()) window.Cloud.notify('admins', `${u.nome} ${u.cognome} si è iscritto al meetup del ${muWhen(m)} (livello ${lvName(livello)}).`);
       window.Cloud.notify(u.id, muSentText(m), '#/meetup');
-      toast('Candidatura inviata: riceverai un avviso se sarà stato possibile completare una partita per te.', 'ok');
+      toast('Candidatura inviata: riceverai un avviso non appena l’organizzazione avrà raccolto abbastanza adesioni per costruire una partita per te.', 'ok');
     },
     'mu-level': v => {
       const m = S().meetups.find(x => x.id === v.id), x = m && muMine(m);
