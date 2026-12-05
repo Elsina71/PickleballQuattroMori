@@ -1810,7 +1810,7 @@ const App = (() => {
   // avvisi della candidatura: inviata, non ammessa, in attesa
   const muCampiText = m => m.campi.map(c => courtName(c)).join(', ');
   const muSentText = m => `Hai presentato la tua candidatura per giocare al meetup del ${fmtDate(m.data, true)}, dalle ${m.inizio} alle ${m.fine}, ${m.campi.length > 1 ? 'campi' : 'campo'} ${muCampiText(m)}. Riceverai un avviso se sarà stato possibile completare una partita per te.`;
-  const muNoText = m => `Purtroppo non è stato possibile creare partite per la tua partecipazione al meetup del ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
+  const muNoText = m => `Mi spiace, ma non è stato possibile costruire delle partite per permetterti di partecipare a questo meet up: ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
   const muWaitText = m => `Stiamo cercando altri giocatori per permetterti di partecipare a questo meetup: ${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}.`;
   const muLabel = m => `Meetup${m.titolo && m.titolo !== 'Meetup' ? ': ' + m.titolo : ''}`;
   const muWhen = m => `${fmtDate(m.data, true)}, ${m.inizio}–${m.fine}`;
@@ -1936,7 +1936,7 @@ const App = (() => {
           ${list.length ? `<div class="mu-list">${rows}</div>`
             : '<p class="muted">Ancora nessun iscritto.</p>'}
         </section>
-        <p class="muted small">Il campo vale solo per chi è confermato. Con «Salva» ogni giocatore riceve in home l’avviso del suo stato: «Conferma» → «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; «Non ammesso» → «Purtroppo non è stato possibile creare partite…»; rimesso «In attesa» → «Stiamo cercando altri giocatori…»; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
+        <p class="muted small">Il campo vale solo per chi è confermato. Con «Salva» ogni giocatore riceve in home l’avviso del suo stato: «Conferma» → «Complimenti!» con giorno, ora, campo e indirizzo e il pulsante per confermare che ci sarà; «Non ammesso» → «Mi spiace, ma non è stato possibile costruire delle partite…»; rimesso «In attesa» → «Stiamo cercando altri giocatori…»; chi è spostato su un altro meetup ci entra con la stessa presenza (e, se confermato, riceve l’avviso del nuovo meetup).</p>
         <p class="form-error" hidden></p>
         <div class="actions"><button class="btn primary big">${icon('device-floppy')} Salva</button></div>
       </form>`;
