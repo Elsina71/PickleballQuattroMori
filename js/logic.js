@@ -58,7 +58,9 @@ const Logic = (() => {
 
   // ---------- punteggio ----------
 
-  const setsToWin = cfg => (Number(cfg.sets) === 3 ? 2 : 1);
+  // gara a tempo (minutiGara > 0): set unico, nessun limite di punteggio, vince chi è avanti allo scadere
+  const timedCfg = cfg => Number(cfg && cfg.minutiGara) > 0;
+  const setsToWin = cfg => (!timedCfg(cfg) && Number(cfg.sets) === 3 ? 2 : 1);
 
   function setTarget(cfg, i) {
     return Number(cfg.sets) === 3 && i === 2 ? Number(cfg.puntiDecisivo) : Number(cfg.punti);
@@ -75,6 +77,11 @@ const Logic = (() => {
     if (forfeit) return null;
     const need = setsToWin(cfg);
     if (!sets.length) return 'Inserisci il punteggio.';
+    if (timedCfg(cfg)) {
+      if (sets.length !== 1) return 'Nella gara a tempo c’è un solo punteggio.';
+      if (sets[0][0] === sets[0][1]) return 'Gara a tempo: in parità si gioca il punto secco, quindi il punteggio non può essere pari.';
+      return null;
+    }
     let wa = 0, wb = 0;
     for (let i = 0; i < sets.length; i++) {
       if (wa === need || wb === need) return 'Troppi set: la partita era già decisa.';
@@ -1154,7 +1161,7 @@ const Logic = (() => {
 
   return {
     BYE, FORMATS, INDIVIDUAL, isIndividual, individualEntry, TEMPO_CRITERI, quoziente, FINALISTS, POINTS, POOL_TYPES, real, round2, hasPools, hasBracket, defaultConfig, normalize,
-    setsToWin, setTarget, validateResult, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
+    setsToWin, setTarget, validateResult, timedCfg, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, AMERICANA_CRITERI, americanaCrit, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,

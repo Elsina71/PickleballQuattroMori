@@ -763,6 +763,7 @@ const App = (() => {
     const c = t.config;
     const scoring = Logic.isRotazione(t) ? `gare da ${c.minuti} min · ${c.turni} turni · ${c.campi} campi · compagno diverso a ogni turno`
       : t.formato === 'americana_tempo' ? `gare da ${c.minuti} min · max ${c.maxPartite} partite a squadra`
+      : Number(c.minutiGara) > 0 ? `gara a tempo da ${c.minutiGara} min (vince chi è avanti; in parità punto secco)`
       : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}${c.sets == 3 && c.puntiDecisivo != c.punti ? ` (terzo ai ${c.puntiDecisivo})` : ''}`;
 
     let body = '';
@@ -874,7 +875,7 @@ const App = (() => {
     doc.setTextColor(40);
     const info = [Logic.FORMATS[t.formato], `${DISCIPLINE[t.disciplina]} ${GENERI[t.genere] || ''}`.trim(),
       Logic.isRotazione(t) ? `gare da ${c.minuti} min · ${c.turni} turni · ${c.campi} campi · compagno diverso a ogni turno`
-        : t.tempo ? `gare da ${c.minuti} min` : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}`].join('  ·  ');
+        : t.tempo ? `gare da ${c.minuti} min` : Number(c.minutiGara) > 0 ? `gara a tempo da ${c.minutiGara} min` : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}`].join('  ·  ');
     const infoLines = doc.splitTextToSize(info, W - 2 * M);
     doc.setFontSize(9); doc.text(infoLines, M, 33);
     let y = 33 + infoLines.length * 4 + 7;
@@ -1342,17 +1343,17 @@ const App = (() => {
     const amer = Array.isArray(m.a);
     const names = amer ? [m.a.map(id => pname(t, id)).join(' + '), m.b.map(id => pname(t, id)).join(' + ')] : [entryLabel(t, m.a), entryLabel(t, m.b)];
     const res = t.results[key] || {};
-    const nSets = Number(t.config.sets) === 3 ? 3 : 1;
+    const timed = Logic.timedCfg(t.config), nSets = !timed && Number(t.config.sets) === 3 ? 3 : 1;
     const sets = res.sets || [];
     openDialog(`
       <form data-form="result">
         <input type="hidden" name="tid" value="${t.id}"><input type="hidden" name="key" value="${key}">
         <h2>Risultato</h2>
-        <p class="muted small">${Number(t.config.sets) === 3 ? '2 set su 3' : 'Set unico'} ai ${t.config.punti} punti, 2 punti di scarto.</p>
+        <p class="muted small">${timed ? `Gara a tempo (${t.config.minutiGara} minuti): punteggio allo scadere, vince chi è avanti (in parità conta il punto secco).` : `${Number(t.config.sets) === 3 ? '2 set su 3' : 'Set unico'} ai ${t.config.punti} punti, 2 punti di scarto.`}</p>
         ${playersEditor(t, key)}
         <div class="score-grid">
           <span></span><strong>${names[0]}</strong><strong>${names[1]}</strong>
-          ${Array.from({ length: nSets }, (_, i) => `<span class="muted">Set ${i + 1}${i === 2 ? ` (ai ${t.config.puntiDecisivo})` : ''}</span>
+          ${Array.from({ length: nSets }, (_, i) => `<span class="muted">${timed ? 'Punti' : `Set ${i + 1}`}${i === 2 ? ` (ai ${t.config.puntiDecisivo})` : ''}</span>
             <input type="number" inputmode="numeric" min="0" max="99" name="a${i}" value="${sets[i] ? sets[i][0] : ''}" aria-label="Set ${i + 1} ${names[0]}">
             <input type="number" inputmode="numeric" min="0" max="99" name="b${i}" value="${sets[i] ? sets[i][1] : ''}" aria-label="Set ${i + 1} ${names[1]}">`).join('')}
         </div>
@@ -1414,6 +1415,8 @@ const App = (() => {
         <label>Formula<select name="formato" ${drawn ? 'disabled' : ''}>${Object.entries(Logic.FORMATS).map(([k, v]) => `<option value="${k}" ${k === fmt ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         ${drawn ? '<p class="muted small">Formula e categoria non si possono cambiare dopo il sorteggio.</p>' : ''}
         <fieldset data-hide="americana_tempo"><legend>Punteggio</legend>
+          <label>Durata della gara<select name="minutiGara"><option value="0">Senza limite di tempo (si gioca a punti)</option>${[10, 12, 15, 20, 25, 30].map(n => `<option value="${n}" ${Number(c.minutiGara) === n ? 'selected' : ''}>Gara a tempo: ${n} minuti</option>`).join('')}</select></label>
+          <p class="muted small">Gara a tempo: set unico e nessun limite di punteggio. Il refertista avvia il tempo al primo servizio; allo scadere si gioca lo scambio in corso e vince chi è avanti. In parità si gioca un punto secco: chi vince lo scambio vince la gara. Set e punti qui sotto valgono solo per le gare senza limite di tempo.</p>
           <div class="row">
             <label>Set<select name="sets"><option value="1" ${c.sets != 3 ? 'selected' : ''}>1 set</option><option value="3" ${c.sets == 3 ? 'selected' : ''}>2 set su 3</option></select></label>
             <label>Punti per set<select name="punti">${pts(c.punti)}</select></label>
@@ -3420,7 +3423,8 @@ const App = (() => {
       let t = v.id ? tourById(v.id) : null;
       const formato = t && t.seeds ? t.formato : v.formato;
       const config = {
-        sets: Number(v.sets), punti: Number(v.punti), puntiDecisivo: Number(v.puntiDecisivo || v.punti), sistema: v.sistema === 'rally' ? 'rally' : 'sideout',
+        minutiGara: [10, 12, 15, 20, 25, 30].includes(Number(v.minutiGara)) ? Number(v.minutiGara) : 0,
+        sets: Number(v.minutiGara) > 0 ? 1 : Number(v.sets), punti: Number(v.punti), puntiDecisivo: Number(v.puntiDecisivo || v.punti), sistema: v.sistema === 'rally' ? 'rally' : 'sideout',
         ccTra: v.ccTra !== '0', ccDurante: window.Referto.readCc(v).durante, ccA: window.Referto.readCc(v).a,
         poolSize: Number(v.poolSize) || 4, qualify: Number(v.qualify) || 1, poolType: v.poolType,
         thirdPlace: f.elements.thirdPlace.checked, criterio: v.criterio,
@@ -3521,7 +3525,7 @@ const App = (() => {
         if (fix.changed) return done('Giocatori e risultato salvati.');
         return done('');
       }
-      const n = Number(t.config.sets) === 3 ? 3 : 1, sets = [];
+      const n = !Logic.timedCfg(t.config) && Number(t.config.sets) === 3 ? 3 : 1, sets = [];
       if (fix.changed && ![...Array(n).keys()].some(i => num(v['a' + i]) != null || num(v['b' + i]) != null) && !t.results[v.key]) return done('Giocatori della gara corretti.');
       for (let i = 0; i < n; i++) {
         const a = num(v['a' + i]), b = num(v['b' + i]);

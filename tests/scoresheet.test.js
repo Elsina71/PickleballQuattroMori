@@ -150,3 +150,42 @@ test('gesti: pressione lenta (oltre l’attesa) seguita da un’altra = due clic
   press(0, 100); C.advance(DOUBLE_MS + 50); press(0, 100); C.advance(DOUBLE_MS + 10);
   assert.deepStrictEqual(out, ['0:click', '0:click']);
 });
+
+// ---------- gare a tempo ----------
+const tempo = { sistema: 'rally', doppio: true, giochi: 3, punti: [11, 11, 11], minuti: 15, cc: { durante: 'decisivo' } };
+const pts = (w, n) => Array(n).fill(w);
+test('a tempo: game unico e nessun limite di punteggio', () => {
+  const st = Score.replay(tempo, ['G000', 'K1000', ...pts('A', 14), ...pts('B', 3)]);
+  assert.strictEqual(Score.giochi(tempo), 1);
+  assert.strictEqual(st.phase, 'play');
+  assert.deepStrictEqual(st.cur.score, [14, 3]);
+  assert.strictEqual(st.timer, 1000);
+  assert.strictEqual(st.cur.cc, false);   // nessun cambio campo a metà punteggio
+});
+test('a tempo: allo scadere si gioca l’ultimo scambio e vince chi è avanti', () => {
+  const ev = ['G000', 'K1', ...pts('A', 9), ...pts('B', 7), 'E'];
+  let st = Score.replay(tempo, ev);
+  assert.strictEqual(st.phase, 'play'); assert.strictEqual(st.timeUp, true);
+  ev.push('B');                                   // ultimo scambio: 9-8
+  st = Score.replay(tempo, ev);
+  assert.strictEqual(st.phase, 'end'); assert.strictEqual(st.winner, 0); assert.strictEqual(st.byTime, true);
+  const res = Score.result(tempo, st);
+  assert.deepStrictEqual(res.sets, [[9, 8]]); assert.strictEqual(res.tempo, true);
+  assert.strictEqual(Score.replay(tempo, ev.concat('A')).cur.score[0], 9);   // dopo la fine non si segna più
+});
+test('a tempo: parità dopo l’ultimo scambio → punto secco a chi vince lo scambio', () => {
+  const ev = ['G000', ...pts('A', 7), ...pts('B', 6), 'E', 'B'];   // 7-7
+  let st = Score.replay(tempo, ev);
+  assert.strictEqual(st.phase, 'play'); assert.strictEqual(st.golden, true);
+  st = Score.replay(tempo, ev.concat('B'));
+  assert.strictEqual(st.phase, 'end'); assert.strictEqual(st.winner, 1); assert.deepStrictEqual(st.cur.score, [7, 8]);
+});
+test('a tempo, classico: punto secco anche se vince chi riceve; chiusura senza scambio in corso', () => {
+  const cls = Object.assign({}, tempo, { sistema: 'sideout' });
+  let st = Score.replay(cls, ['G000', 'A', 'A', 'B', 'B', 'B', 'B', 'B', 'E', 'X']);   // 2-1? controllo solo la chiusura
+  assert.strictEqual(st.phase, 'end');
+  st = Score.replay(cls, ['G000', 'E', 'X']);                       // 0-0 → punto secco
+  assert.strictEqual(st.golden, true);
+  st = Score.replay(cls, ['G000', 'E', 'X', 'B']);                  // chi riceve vince lo scambio → vince la gara
+  assert.strictEqual(st.phase, 'end'); assert.strictEqual(st.winner, 1); assert.deepStrictEqual(st.cur.score, [0, 1]);
+});

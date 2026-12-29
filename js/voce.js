@@ -12,15 +12,18 @@
     it: { e: ' e ', a: ' a ', destra: 'destra', sinistra: 'sinistra', undo: 'Annullato.', reset: 'Partita azzerata.', retired: 'Ritiro. Vince {0}.',
       end: 'Partita finita. Vince {0}.', game: 'Game a {0}, {1}.', wait: 'In attesa dell’inizio del game.', start: 'Game {0}. Serve {1}.', cc: 'Cambio campo.',
       ccDone: 'Campo cambiato.', timeout: 'Timeout {0}.', restored: 'Partita ripristinata.', askReset: 'Azzerare la partita? Tieni premuto di nuovo per confermare.',
-      on: 'Voce attiva.', sample: 'nove, sette, due, sinistra.' },
+      on: 'Voce attiva.', sample: 'nove, sette, due, sinistra.',
+      timeStart: 'Tempo avviato: {0} minuti.', lastMin: 'Ultimo minuto.', timeUp: 'Tempo scaduto. Ultimo scambio.', golden: 'Parità. Punto secco: chi vince lo scambio vince la gara.' },
     en: { e: ' and ', a: ' to ', destra: 'right', sinistra: 'left', undo: 'Undone.', reset: 'Match reset.', retired: 'Retirement. {0} wins.',
       end: 'Match over. {0} wins.', game: 'Game to {0}, {1}.', wait: 'Waiting for the game to start.', start: 'Game {0}. {1} to serve.', cc: 'Change ends.',
       ccDone: 'Ends changed.', timeout: 'Time out, {0}.', restored: 'Match restored.', askReset: 'Reset the match? Hold again to confirm.',
-      on: 'Voice on.', sample: '9, 7, 2, left.' },
+      on: 'Voice on.', sample: '9, 7, 2, left.',
+      timeStart: 'Time started: {0} minutes.', lastMin: 'Last minute.', timeUp: 'Time is up. Last rally.', golden: 'Tie. Sudden death point: the rally winner wins the match.' },
     el: { e: ' και ', a: ' - ', destra: 'δεξιά', sinistra: 'αριστερά', undo: 'Αναίρεση.', reset: 'Ο αγώνας μηδενίστηκε.', retired: 'Αποχώρηση. Νικά {0}.',
       end: 'Τέλος αγώνα. Νικά {0}.', game: 'Γκέιμ για {0}, {1}.', wait: 'Αναμονή για την έναρξη του γκέιμ.', start: 'Γκέιμ {0}. Σερβίρει {1}.', cc: 'Αλλαγή γηπέδου.',
       ccDone: 'Έγινε αλλαγή γηπέδου.', timeout: 'Τάιμ άουτ, {0}.', restored: 'Ο αγώνας επανήλθε.', askReset: 'Μηδενισμός του αγώνα; Κράτησε ξανά πατημένο για επιβεβαίωση.',
-      on: 'Η φωνή ενεργοποιήθηκε.', sample: '9, 7, 2, αριστερά.' }
+      on: 'Η φωνή ενεργοποιήθηκε.', sample: '9, 7, 2, αριστερά.',
+      timeStart: 'Ο χρόνος ξεκίνησε: {0} λεπτά.', lastMin: 'Τελευταίο λεπτό.', timeUp: 'Ο χρόνος τελείωσε. Τελευταίος πόντος.', golden: 'Ισοπαλία. Χρυσός πόντος: όποιος κερδίσει τον πόντο κερδίζει τον αγώνα.' }
   };
   let lingua = 'it';
   const L = () => FRASI[lingua] || FRASI.it;
