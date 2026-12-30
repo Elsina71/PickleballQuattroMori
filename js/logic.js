@@ -42,6 +42,7 @@ const Logic = (() => {
       poolSize: 4, qualify: 2, poolType: 'rr', thirdPlace: true,
       turni: 5, campi: 0, criterio: 'punti',
       poolPlayers: 8, poolTurni: 4, finalisti: 8,
+      calModo: 'turni', calDurata: 180, calGara: 15, calPausa: 5, calCampi: 4, calGare: 4,
       squadre: 'rotazione', maxPartite: 5, minuti: 15, criterioTempo: 'quoziente', criterioRot: 'punti'
     };
   }
@@ -228,7 +229,7 @@ const Logic = (() => {
         if (Number(c.finalisti) > n) return `I finalisti (${c.finalisti}) sono più degli iscritti (${n}).`;
         const P = Math.ceil(n / c.poolPlayers);
         if (Math.floor(n / P) < 4) return 'Gironi troppo piccoli: servono almeno 4 giocatori per girone.';
-        return null;
+        return fantasmaPlan(t, n).error || null;
       }
       default: return n < 2 ? 'Servono almeno 2 iscritti.' : null;
     }
@@ -259,9 +260,11 @@ const Logic = (() => {
     if (f === 'americana') { t.americana = { rounds: balanceCourts(generateRotation(t, ids, Number(c.turni) || 1, Number(c.campi) || 0, 'A').rounds, 'A') }; return; }
     if (f === 'fantasma') {
       const groups = snake(ids, Math.ceil(ids.length / c.poolPlayers));
+      const plan = fantasmaPlan(t, ids.length);
       t.fantasma = {
         pools: groups.map((pids, pi) => Object.assign({ name: String.fromCharCode(65 + pi), ids: pids },
-          generateRotation(t, pids, Number(c.poolTurni) || 1, 0, `F${pi}-`))),
+          plan.modo === 'gare' ? generateRotationN(t, pids, plan.gare, plan.campi[pi], `F${pi}-`)
+            : generateRotation(t, pids, plan.modo === 'durata' ? plan.turni : Number(c.poolTurni) || 1, plan.modo === 'durata' ? plan.campi[pi] : 0, `F${pi}-`))),
         ko: []
       };
       return;
@@ -540,6 +543,77 @@ const Logic = (() => {
       rounds.push({ matches: best.map(([a, b], i) => ({ key: `${prefix}${r}-${i}`, a, b })), rest });
     }
     return { rounds };
+  }
+
+  // Turni a rotazione con lo stesso numero di gare per tutti (torneo fantasma, calendario «gare per giocatore»):
+  // a ogni turno giocano quelli che hanno giocato meno; l'ultimo turno può avere meno gare.
+  function generateRotationN(t, ids, gare, campi, prefix) {
+    const n = ids.length, perRound = Math.max(1, Math.min(Math.floor(n / 4), campi > 0 ? campi : Infinity));
+    const hist = { partner: {}, opp: {} }, played = Object.fromEntries(ids.map(id => [id, 0]));
+    const males = ids.filter(id => isMale(t, id)).length, surplusMale = males * 2 > n;
+    let left = Math.floor(n * gare / 4);
+    const rounds = [];
+    for (let r = 0; left > 0 && r < 500; r++) {
+      const k = Math.min(perRound, left);
+      const extra = id => (mixedOf(t) && isMale(t, id) === surplusMale ? 0 : 1);
+      const order = shuffle(ids.slice()).sort((x, y) => played[x] - played[y] || extra(x) - extra(y));
+      const active = order.slice(0, k * 4);
+      active.forEach(id => { played[id]++; });
+      const best = drawRound(t, active, hist);
+      rounds.push({ matches: best.map(([a, b], i) => ({ key: `${prefix}${r}-${i}`, a, b })), rest: ids.filter(id => !active.includes(id)) });
+      left -= k;
+    }
+    return { rounds };
+  }
+
+  // ---------- calendario del torneo fantasma ----------
+  // calModo: 'turni' (turni per girone, scelti a mano) | 'durata' (durata massima del torneo: il sistema calcola i turni,
+  // tenendo conto delle pause tra le gare e del tempo della fase finale) | 'gare' (stesse gare per tutti i giocatori).
+  // I gironi giocano in parallelo e si dividono i campi.
+  const durataText = min => { const h = Math.floor(min / 60), m = Math.round(min % 60); return (h ? `${h} h` : '') + (h && m ? ' ' : '') + (m || !h ? `${m} min` : ''); };
+  function fantasmaPlan(t, n) {
+    const c = t.config, modo = ['durata', 'gare'].includes(c.calModo) ? c.calModo : 'turni';
+    const P = Math.max(1, Math.ceil(n / (Number(c.poolPlayers) || 8)));
+    const sizes = Array.from({ length: P }, (_, i) => Math.floor(n / P) + (i < n % P ? 1 : 0));
+    const C = Math.max(1, Number(c.calCampi) || 1), gara = Math.max(1, Number(c.calGara) || 15), pausa = Math.max(0, Number(c.calPausa) || 0);
+    const slot = gara + pausa;
+    const plan = { modo, sizes, slot };
+    if (modo === 'turni') return plan;
+    if (C < P) return Object.assign(plan, { error: `Servono almeno ${P} campi: i ${P} gironi giocano in contemporanea.` });
+    // campi per girone in proporzione ai giocatori (almeno 1)
+    const campi = sizes.map(s => Math.max(1, Math.floor(C * s / n)));
+    let extra = C - campi.reduce((a, b) => a + b, 0);
+    for (let i = 0; extra > 0 && i < campi.length * 4; i++) { const j = i % campi.length; if (campi[j] < Math.floor(sizes[j] / 4)) { campi[j]++; extra--; } }
+    const per = sizes.map((s, i) => Math.min(Math.floor(s / 4), campi[i]));
+    // fase finale: a ogni turno passa metà dei giocatori; con 4 rimasti si gioca la finale
+    let ids = Math.min(Number(c.finalisti) || 4, n), koSlots = 0;
+    while (ids > 4) { koSlots += Math.ceil(ids / 4 / C); ids = Math.ceil(ids / 2); }
+    koSlots += 1;
+    Object.assign(plan, { campi, per, koSlots });
+    if (modo === 'durata') {
+      const tot = Math.max(0, Number(c.calDurata) || 0), slots = Math.floor((tot + pausa) / slot), turni = slots - koSlots;
+      if (turni < 1) return Object.assign(plan, { error: `Il tempo non basta: con gare da ${gara} min e ${pausa} min di pausa servono almeno ${durataText((koSlots + 1) * slot - pausa)} (un turno di girone più la fase finale).` });
+      const garePer = sizes.map((s, i) => Math.round(turni * per[i] * 4 / s * 10) / 10);
+      return Object.assign(plan, { turni, minuti: (turni + koSlots) * slot - pausa, garePer });
+    }
+    const gare = Math.max(1, Number(c.calGare) || 1);
+    const ok = g => sizes.every(s => (s * g) % 4 === 0);
+    if (!ok(gare)) {
+      const near = [];
+      for (let d = 1; d <= 8 && near.length < 2; d++) { if (gare - d >= 1 && ok(gare - d)) near.push(gare - d); if (ok(gare + d)) near.push(gare + d); }
+      return Object.assign(plan, { error: `Con ${n} iscritti (${sizes.length > 1 ? 'gironi da ' + [...new Set(sizes)].join(' e ') : 'girone da ' + sizes[0]}) non si possono fare ${gare} gare a testa per tutti: ogni gara usa 4 giocatori. Scegli ${near.join(' oppure ')} gare per giocatore.` });
+    }
+    const turni = Math.max(...sizes.map((s, i) => Math.ceil(s * gare / 4 / per[i])));
+    return Object.assign(plan, { gare, turni, minuti: (turni + koSlots) * slot - pausa });
+  }
+  // descrizione del calendario per la scheda del torneo
+  function fantasmaPlanText(t, n) {
+    const p = fantasmaPlan(t, n), c = t.config;
+    if (p.modo === 'turni') return `${c.poolTurni} turni per girone`;
+    if (n < 4) return p.modo === 'gare' ? `${c.calGare} gare per giocatore · calendario calcolato al sorteggio, in base agli iscritti` : `durata massima ${durataText(Number(c.calDurata) || 0)} · turni calcolati al sorteggio, in base agli iscritti`;
+    if (p.error) return p.error;
+    const base = `${p.turni} turni di girone + ${p.koSlots} di fase finale · circa ${durataText(p.minuti)} (gare da ${c.calGara} min, pause da ${c.calPausa} min, ${c.calCampi} campi)`;
+    return p.modo === 'gare' ? `${p.gare} gare per giocatore · ${base}` : `durata massima ${durataText(Number(c.calDurata) || 0)} · ${base}`;
   }
 
   // Gare tra coppie di giocatori, con risultato e statistiche.
@@ -1161,7 +1235,7 @@ const Logic = (() => {
 
   return {
     BYE, FORMATS, INDIVIDUAL, isIndividual, individualEntry, TEMPO_CRITERI, quoziente, FINALISTS, POINTS, POOL_TYPES, real, round2, hasPools, hasBracket, defaultConfig, normalize,
-    setsToWin, setTarget, validateResult, timedCfg, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
+    setsToWin, setTarget, validateResult, timedCfg, fantasmaPlan, fantasmaPlanText, durataText, matchStats, drawCheck, startDraw, setPoolType, canBeFivb, resetDraw, resetBracket,
     poolMatches, poolStandings, poolsComplete, generateBracket, computeMain, roundName,
     americanaMatches, americanaComplete, americanaStandings, AMERICANA_CRITERI, americanaCrit, placements, status,
     fantasmaPoolMatches, fantasmaPoolStandings, fantasmaPoolsComplete, fantasmaQualifiers, fantasmaKo, fantasmaStage,

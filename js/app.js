@@ -765,6 +765,7 @@ const App = (() => {
       : t.formato === 'americana_tempo' ? `gare da ${c.minuti} min · max ${c.maxPartite} partite a squadra`
       : Number(c.minutiGara) > 0 ? `gara a tempo da ${c.minutiGara} min (vince chi è avanti; in parità punto secco)`
       : `${c.sets == 3 ? '2 set su 3' : '1 set'} ai ${c.punti}${c.sets == 3 && c.puntiDecisivo != c.punti ? ` (terzo ai ${c.puntiDecisivo})` : ''}`;
+    const calendario = t.formato === 'fantasma' && ['durata', 'gare'].includes(c.calModo) ? Logic.fantasmaPlanText(t, t.seeds ? t.seeds.length : t.entries.length) : '';
 
     let body = '';
     if (tab === 'iscritti') body = tabEntries(t);
@@ -786,7 +787,7 @@ const App = (() => {
           <h1>${esc(t.nome)}</h1>
           <p class="muted">${icon('calendar')} ${fmtDate(t.data, true)}${t.luogo ? ' · ' + icon('map-pin') + ' ' + esc(t.luogo) : ''}</p>
           <p class="chips">${statusBadge(t)}<span class="chip">${esc(Logic.FORMATS[t.formato])}</span><span class="chip">${DISCIPLINE[t.disciplina]} ${GENERI[t.genere] || ''}</span>
-            <span class="chip">${scoring}</span><span class="chip">${icon('list-numbers')} ${esc(pointsLabel(t))}${Logic.givesPoints(S(), t) && Number(t.coefficiente) !== 1 ? ' ×' + t.coefficiente : ''}</span></p>
+            <span class="chip">${scoring}</span>${calendario ? `<span class="chip">${icon('calendar-time')} ${esc(calendario)}</span>` : ''}<span class="chip">${icon('list-numbers')} ${esc(pointsLabel(t))}${Logic.givesPoints(S(), t) && Number(t.coefficiente) !== 1 ? ' ×' + t.coefficiente : ''}</span></p>
           ${t.descrizione ? `<p>${esc(t.descrizione)}</p>` : ''}
         </div>
       </header>
@@ -1455,9 +1456,20 @@ const App = (() => {
         <fieldset data-show="fantasma"><legend>Torneo fantasma</legend>
           <div class="row">
             <label>Giocatori per girone<input type="number" min="4" max="32" name="poolPlayers" value="${c.poolPlayers}"></label>
-            <label>Turni per girone<input type="number" min="1" max="20" name="poolTurni" value="${c.poolTurni}"></label>
             <label>Finalisti<select name="finalisti">${Logic.FINALISTS.map(n => `<option ${n == c.finalisti ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           </div>
+          <label>Calendario<select name="calModo">${[['turni', 'Turni per girone (li scelgo io)'], ['durata', 'Durata massima del torneo'], ['gare', 'Stesse gare per ogni giocatore']].map(([k, l]) => `<option value="${k}" ${(c.calModo || 'turni') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <div class="row">
+            <label data-cal="turni">Turni per girone<input type="number" min="1" max="20" name="poolTurni" value="${c.poolTurni}"></label>
+            <label data-cal="durata">Durata massima del torneo (minuti)<input type="number" min="30" max="900" step="5" name="calDurata" value="${c.calDurata}"></label>
+            <label data-cal="gare">Gare per giocatore<input type="number" min="1" max="30" name="calGare" value="${c.calGare}"></label>
+            <label data-cal="durata,gare">Durata di una gara (minuti)<input type="number" min="3" max="90" name="calGara" value="${c.calGara}"></label>
+            <label data-cal="durata,gare">Pausa tra una gara e l’altra (minuti)<input type="number" min="0" max="60" name="calPausa" value="${c.calPausa}"></label>
+            <label data-cal="durata,gare">Campi disponibili<input type="number" min="1" max="30" name="calCampi" value="${c.calCampi}"></label>
+          </div>
+          <p class="muted small" data-cal="durata">Il sistema calcola quanti turni di girone si possono giocare nel tempo indicato, tenendo conto delle pause tra una gara e l’altra e lasciando il tempo per la fase finale. A ogni turno, se i giocatori sono più dei posti in campo, qualcuno riposa a rotazione: le gare a testa possono differire di una.</p>
+          <p class="muted small" data-cal="gare">Il sistema crea il calendario in modo che tutti giochino esattamente lo stesso numero di gare. Se con gli iscritti non è possibile (ogni gara usa 4 giocatori), al sorteggio ti propone il numero di gare più vicino che funziona.</p>
+          ${t && t.entries ? `<p class="notice small" data-cal="durata,gare">${icon('calendar-time')} <span>Con gli iscritti attuali (${t.entries.length}): ${esc(Logic.fantasmaPlanText(t, t.entries.length))}</span></p>` : ''}
           <p class="muted small">Iscrizione individuale. A ogni gara il compagno viene sorteggiato (nei tornei misti si formano quando possibile coppie uomo+donna).
             Dopo i gironi passano i migliori; nella fase finale a ogni turno nuovo sorteggio: la coppia vincente passa, quella perdente esce.
             Con 4 giocatori rimasti si gioca la finale secca, con coppie sorteggiate o scelte dall’organizzatore.</p>
@@ -1493,6 +1505,7 @@ const App = (() => {
     f.querySelectorAll('[data-hide]').forEach(el => { el.hidden = el.dataset.hide.split(',').includes(fmt); });
     f.querySelector('[data-show-sets]').hidden = f.elements.sets.value !== '3';
     f.querySelectorAll('[data-tempo]').forEach(el => { el.hidden = !el.dataset.tempo.split(',').includes(f.elements.squadre.value); });
+    if (f.elements.calModo) f.querySelectorAll('[data-cal]').forEach(el => { el.hidden = !el.dataset.cal.split(',').includes(f.elements.calModo.value); });
     const ind = Logic.isIndividual(fmt) || fmt === 'americana_tempo';
     f.elements.disciplina.disabled = ind;
     if (ind) f.elements.disciplina.value = 'doppio';
@@ -3430,6 +3443,8 @@ const App = (() => {
         thirdPlace: f.elements.thirdPlace.checked, criterio: v.criterio,
         turni: Number(formato === 'americana_tempo' ? v.tTurni : v.turni) || 1, campi: Number(formato === 'americana_tempo' ? v.tCampi : v.campi) || 0,
         poolPlayers: Number(v.poolPlayers) || 8, poolTurni: Number(v.poolTurni) || 1, finalisti: Number(v.finalisti) || 8,
+        calModo: ['durata', 'gare'].includes(v.calModo) ? v.calModo : 'turni', calDurata: Math.max(30, Number(v.calDurata) || 180), calGare: Math.max(1, Number(v.calGare) || 1),
+        calGara: Number(v.minutiGara) > 0 ? Number(v.minutiGara) : Math.max(3, Number(v.calGara) || 15), calPausa: Math.max(0, Number(v.calPausa) || 0), calCampi: Math.max(1, Number(v.calCampi) || 1),
         squadre: t && t.seeds ? t.config.squadre : f.elements.squadre.value, minuti: Number(v.minuti) || 15, maxPartite: Number(v.maxPartite) || 1,
         criterioTempo: v.criterioTempo, criterioRot: v.criterioRot || 'punti'
       };
